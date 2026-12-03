@@ -2,7 +2,10 @@
 
 Team of 6 students. Console client-server management system for a chain of clothing
 stores (HIT, lecturer Roy Zimon, Semester A 2026). One server program keeps all data;
-every employee runs a console client. Server pushes live updates (stock, customers, chat).
+every employee runs a console client. Server pushes live updates (stock, customers, chat
+notices). Chat text itself goes directly client to client: the server only matches people
+and knows who is busy (decided 2026-12-03, see `src/store/part_6_chat/CLAUDE.md`).
+Data lives in text files and is loaded again when the server restarts.
 
 The spec is a Hebrew PDF, "פרוייקט סיכום בגאווה". Ten requirements: client-server, login
 (no duplicate login), admin + password policy, branch-scoped view, per-branch inventory

@@ -14,7 +14,7 @@ The hard constraints, straight from the spec:
 - The same user can't log in, or chat, from two computers at once.
 - Clean, documented OOP code, plus test files when the lecturer asks for them.
 
-One note: the spec itself never says "console". That constraint came from you, so I treated it as confirmed. The spec does say reports open in Notepad, which assumes Windows.
+One note: the spec itself never says "console". That constraint came from you, and it was confirmed on 2026-12-03: the whole project is a console app. The spec does say reports open in Notepad, which assumes Windows.
 
 ## Required features
 
@@ -33,7 +33,7 @@ Ten numbered requirements plus a few goals listed above them. The numbers below 
 | 9 | Chat | One-to-one chat with an employee in another branch; a shift manager can join an existing chat; a queue finds a free employee; if none is free the server keeps a waiting list, and when someone frees up they get a notice and can call back. Must use a design pattern. No chatting from two computers at once |
 | 10 | Logs | Log by action type: employee registration, customer registration, purchases and sales, chat details, with an option to save the chat text |
 
-Two goals at the top of the spec add to this: sales statistics with "a bit of privacy for employees", and a chat line that says that after the connection ends there is no link to the server, but it knows users X and Y are busy. Both are unclear and are listed under questions for the lecturer.
+Two goals at the top of the spec add to this: sales statistics with "a bit of privacy for employees", and a chat line that says that after the connection ends there is no link to the server, but it knows users X and Y are busy. The chat line is now settled (2026-12-03): once two users are matched, their chat flows directly between their two clients, not through the server, while the server keeps track of who is busy. The privacy goal is still an open question for the lecturer.
 
 ## Entities
 
@@ -73,14 +73,18 @@ Every tool below comes from lectures 09 (Threads) and 10 (Client-Server).
 | Logs | Every thread writing at once | One logger thread fed by a queue (producer and consumer with `wait`/`notify` or `ArrayBlockingQueue`) |
 | Reports | Reading sales while new sales come in | Read from a copy made inside `synchronized` |
 
-Two things often get missed. First, when a client disconnects, the server must remove the session, end any chat and tell the other side, in a `finally` block (lecture 03). Second, in a console, incoming chat lines will print over the menu the user is typing in, so plan a simple way to show them (for example, a separate chat mode).
+Two things often get missed. First, when a client disconnects, the server must remove the session and mark that user free in the chat matcher, in a `finally` block (lecture 03). Second, in a console, incoming chat lines will print over the menu the user is typing in, so plan a simple way to show them (for example, a separate chat mode).
 
 ## Questions for the lecturer
 
 The spec leaves these open. The first five change the design the most.
 
-- [ ] Storage: lecture 04 says databases aren't taught, so we plan on text files. Is that fine, and must data survive a server restart?
-- [ ] Chat goal: what does "at the end of the connection there is no link to the server, but it knows X and Y are busy" mean? Is the chat peer-to-peer once two users are matched?
+- [x] Storage: lecture 04 says databases aren't taught, so we plan on text files. Is that fine, and must data survive a server restart?
+
+  Answered 2026-12-03: data is stored in files. Surviving a restart wasn't required, but it's cheap here (every service loads its file on start), so we do it.
+- [x] Chat goal: what does "at the end of the connection there is no link to the server, but it knows X and Y are busy" mean? Is the chat peer-to-peer once two users are matched?
+
+  Answered 2026-12-03: yes. The chat between X and Y does not flow through the server, but the server knows they are connected. The server matches people and keeps the waiting queue; the two clients then talk over their own socket.
 - [ ] Chat matching: does an employee ask for a specific branch and get any free employee there? Is "free" the same as "not in a chat"?
 - [ ] Customer types: what are the actual promotions for New, Returning and VIP? Does a customer move up a type on their own?
 - [ ] We plan Mediator, Observer and State from lecture 08 for the chat. Is that what you expect?

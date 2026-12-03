@@ -27,7 +27,8 @@ collections), 04 Files, 08 Design patterns (Command, Observer).
 1. Run lecture 10's `BroadcastMultiClientServer` unchanged: `ServerSocket` on port 7000,
    `new Thread(new Runnable() {...})` per `accept()`.
 2. Turn lecture 10's `SocketData` into `ClientHandler`, which also remembers the logged-in
-   `Employee` and admin flag.
+   `Employee` and admin flag, and gives Part 6 `getRemoteHost()`
+   (`socket.getInetAddress().getHostAddress()`) so clients can chat directly.
 3. `Protocol` constants + `RequestRouter` mapping command word → `CommandHandler`
    (Command pattern, like lecture 08's calculator). Catch `StoreException` in one place and
    reply `ERROR|message`; otherwise reply `OK|` + the handler's result.

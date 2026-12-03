@@ -4,7 +4,7 @@ Dec 3, 2026 · @Pe'er Ben Moshe
 
 ## הפרויקט במילים פשוטות
 
-אנחנו בונים מערכת ניהול לרשת חנויות בגדים. זו תוכנת שרת אחת, ועוד תוכנת קונסול שכל עובד מריץ על המחשב שלו. השרת הוא כמו המשרד הראשי: הוא שומר את כל הנתונים. כל תוכנת קונסול היא כמו קו טלפון למשרד הראשי. העובדים מבקשים ממנו דברים, והמשרד הראשי יכול גם להתקשר אליהם עם חדשות (שינוי במלאי, הודעת צ'אט).
+אנחנו בונים מערכת ניהול לרשת חנויות בגדים. זו תוכנת שרת אחת, ועוד תוכנת קונסול שכל עובד מריץ על המחשב שלו. השרת הוא כמו המשרד הראשי: הוא שומר את כל הנתונים. כל תוכנת קונסול היא כמו קו טלפון למשרד הראשי. העובדים מבקשים ממנו דברים, והמשרד הראשי יכול גם להתקשר אליהם עם חדשות (שינוי במלאי, לקוח חדש, בקשת צ'אט).
 
 המסמך הוא קובץ ה-PDF של הקורס "פרוייקט סיכום בגאווה" (HIT, המרצה רועי זימון, סמסטר א' 2026). עשר הדרישות שלו במילים פשוטות:
 
@@ -107,7 +107,7 @@ client -> server   SELL|SKU-104|2|318765432        (product, quantity, customer 
 server -> client   OK|Sold 2 x Blue shirt, total 170.0
 server -> client   ERROR|Only 1 left in stock
 server -> client   PUSH|STOCK|SKU-104|7          (sent without being asked)
-server -> client   PUSH|CHAT|Dana|Hi, do you have size M?
+server -> client   PUSH|CALLBACK|12|Dana|1    (Dana from branch 1 tried to chat with you)
 ```
 
 שומרים את כל מילות הפקודה כקבועים במחלקת Protocol אחת, ומפצלים שורה עם:
@@ -235,6 +235,7 @@ public class RequestRouter {                       // Singleton
 
 public class ClientHandler implements Runnable {
     public Employee getEmployee();                 // null until login
+    public String getRemoteHost();                 // this client's IP address, for direct chat (TeamMember#6)
     public void setEmployee(Employee e);           // called only by TeamMember#2's login
     public boolean isAdmin();
     public void setAdmin(boolean admin);           // called only by TeamMember#2's login
@@ -404,13 +405,13 @@ public class ReportService {
 | `REPORT_PRODUCTS\|sku,sku,...` | טקסט הדוח | מנהל משמרת, אדמין | TeamMember#3 |
 | `REPORT_CATEGORIES\|cat,cat,...` | טקסט הדוח | מנהל משמרת, אדמין | TeamMember#3 |
 | `REPORT_DAILY\|branchId\|date` | טקסט הדוח | מנהל משמרת, אדמין | TeamMember#3 |
-| `CHAT_REQUEST\|targetBranchId` | `CONNECTED\|chatId` או `QUEUED` | מחובר | TeamMember#6 |
-| `CHAT_SEND\|chatId\|text` | `sent` | משתתף בצ'אט | TeamMember#6 |
-| `CHAT_LEAVE\|chatId` | `left` | משתתף בצ'אט | TeamMember#6 |
+| `CHAT_READY\|port` | נשלח פעם אחת אחרי ההתחברות: הפורט של ה-ServerSocket של הצ'אט בעמדה. תשובה: `ready` | מחובר | TeamMember#6 |
+| `CHAT_REQUEST\|targetBranchId` | `CONNECTED\|chatId\|host\|port\|withName\|withBranchId` או `QUEUED` | מחובר | TeamMember#6 |
+| `CHAT_LEAVE\|chatId` | `left` (אתה שוב פנוי) | משתתף בצ'אט | TeamMember#6 |
 | `CHAT_LIST` | `chatId,name1,name2;...` (צ'אטים פתוחים בסניף שלי) | מנהל משמרת | TeamMember#6 |
-| `CHAT_JOIN\|chatId` | `joined` | מנהל משמרת | TeamMember#6 |
-| `CHAT_CALLBACK\|employeeNumber` | `CONNECTED\|chatId` או `QUEUED` | מחובר | TeamMember#6 |
-| `CHAT_SAVE\|chatId` | `saved` | משתתף בצ'אט | TeamMember#6 |
+| `CHAT_JOIN\|chatId` | `host\|port` (לאן להתחבר כדי להצטרף) | מנהל משמרת | TeamMember#6 |
+| `CHAT_CALLBACK\|employeeNumber` | כמו `CHAT_REQUEST` | מחובר | TeamMember#6 |
+| `CHAT_SAVE\|chatId\|time,fromName,text;...` | `saved` | משתתף בצ'אט | TeamMember#6 |
 
 תשובת שגיאה היא תמיד בפורמט הבא, וחלק 1 שולח אותה מתוך ה-StoreException:
 
@@ -422,11 +423,11 @@ ERROR|<readable message>
 | --- | --- | --- | --- |
 | `PUSH\|STOCK\|sku\|newQuantity` | המלאי השתנה | כל מי שבאותו סניף | TeamMember#4 |
 | `PUSH\|CUSTOMER\|id,fullName,phone,type` | לקוח נוסף או שונה | כולם | TeamMember#5 |
-| `PUSH\|CHAT_START\|chatId\|withName\|withBranchId` | נפתח לך צ'אט | שני המשתתפים | TeamMember#6 |
-| `PUSH\|CHAT\|chatId\|fromName\|text` | הודעת צ'אט | משתתפי הצ'אט | TeamMember#6 |
-| `PUSH\|CHAT_END\|chatId\|reason` | הצ'אט נסגר | משתתפי הצ'אט | TeamMember#6 |
+| `PUSH\|CHAT_START\|chatId\|withName\|withBranchId` | נפתח לך צ'אט; הצד השני יתחבר לפורט הצ'אט שלך | העובד שנבחר | TeamMember#6 |
 | `PUSH\|CALLBACK\|employeeNumber\|fullName\|branchId` | מישהו ניסה להשיג אותך | העובד שהתפנה | TeamMember#6 |
 | `PUSH\|INFO\|text` | כל הודעה להצגה | לקוח אחד | כל חלק |
+
+**טקסט הצ'אט לא עובר דרך השרת** (הוחלט ב-3.12.2026). לפי המסמך, בסוף החיבור אין קשר לשרת, אבל הוא יודע שהמשתמשים X ו-Y עסוקים. לכן השרת רק מתאים בין אנשים, מחזיק את תור ההמתנה ויודע מי עסוק. כל עמדה פותחת `ServerSocket` קטן לצ'אט אחרי ההתחברות ומדווחת את הפורט שלו עם `CHAT_READY`. כשנמצאה התאמה, המבקש מתחבר ישירות ל-host ול-port של העמדה השנייה, ומנהל משמרת שמצטרף מתחבר באותה דרך. השורות שעוברות בין שתי עמדות שייכות ל-TeamMember#6 בלבד, אז אף חלק אחר לא צריך אותן.
 
 ### קבצי נתונים
 
@@ -740,9 +741,9 @@ private void writerLoop() {
 
 > **ה-API של החלק הזה. זה ה-API שלנו. עומדים בו בדיוק; כל שינוי דורש קודם הסכמה של הצוות.**
 >
-> מספק: `ChatMessage`, `ChatMediator` (כולל `userOnline` / `userOffline` עבור #2), פקודות `CHAT_*`, וההודעות `PUSH|CHAT_START`, `PUSH|CHAT`, `PUSH|CHAT_END`, `PUSH|CALLBACK`.
+> מספק: `ChatMessage`, `ChatMediator` (כולל `userOnline` / `userOffline` עבור #2), פקודות `CHAT_*`, וההודעות `PUSH|CHAT_START`, `PUSH|CALLBACK`.
 >
-> משתמש ב: `SessionManager.getOnlineInBranch`, `getHandler` ו-`Permissions` (#2), `Logger.log` ו-`saveChat` (#5), והתשתית של חלק 1.
+> משתמש ב: `SessionManager.getOnlineInBranch`, `getHandler` ו-`Permissions` (#2), `Logger.log` ו-`saveChat` (#5), והתשתית של חלק 1, כולל `ClientHandler.getRemoteHost`.
 >
 > עבודה עצמאית: `getOnlineInBranch` מזויף שמחזיר שני עובדי בדיקה.
 
@@ -750,18 +751,20 @@ private void writerLoop() {
 
 הרצאות ללמוד: 08, 09, 10, 05.
 
-תבניות עיצוב: Mediator (המתווך מעביר כל הודעה בין שני הצדדים, כך שהלקוחות לא מכירים זה את זה), Observer (המשתתפים מקבלים עדכון על כל הודעה חדשה), ו-State (כל עובד נמצא במצב FREE או IN\_CHAT, והמצב קובע מה מותר לו).
+**הוחלט ב-3.12.2026: טקסט הצ'אט עובר ישירות בין שתי העמדות.** לפי המסמך, בסוף החיבור אין קשר לשרת, אבל הוא יודע שהמשתמשים X ו-Y עסוקים. תחשבו על מרכזנית: היא מחברת את השיחה ורואה ששני הקווים תפוסים, אבל לא מקשיבה. לכן השרת מתאים בין אנשים, מחזיק את תור ההמתנה ויודע מי עסוק. אחרי ההתאמה, שתי העמדות מדברות דרך socket משלהן. כל עמדה פותחת `ServerSocket` קטן לצ'אט אחרי ההתחברות (הרצאה 10) ומדווחת את הפורט עם `CHAT_READY`; המבקש מקבל את ה-host וה-port של הצד השני ומתחבר אליו.
+
+תבניות עיצוב: Mediator (בשרת, `ChatMediator` הוא היחיד שמחליט מי מדבר עם מי: מתאים בין עובדים ומוסר להם את הכתובת. בעמדה המארחת, `ChatRoom` הוא מתווך קטן שמעביר כל הודעה לכל מי שמחובר אליו, וכך מנהל שמצטרף רואה את שני הצדדים), Observer (מי שמחכה בתור מקבל התראה כשמישהו מתפנה), ו-State (כל עובד נמצא במצב FREE או IN\_CHAT, והמצב קובע מה מותר לו).
 
 סדר העבודה:
 
-1. המצבים FREE ו-IN\_CHAT.
-2. מחלקת ChatSession, ו-ChatMediator שמעביר הודעות.
-3. פתיחת שיחה אם מישהו פנוי.
+1. בשרת: המצבים FREE ו-IN\_CHAT לכל עובד מחובר, ועוד ה-host וה-port של הצ'אט שלו (מ-`CHAT_READY` ומ-`getRemoteHost`).
+2. בעמדה: `ServerSocket` לצ'אט ב-thread משלו שמקבל חיבורים ישירים (הרצאה 10), thread קורא לכל חיבור, ו-`ChatRoom` בצד המארח שמעביר כל שורה לאחרים. כדאי לבדוק קודם עם שתי עמדות ו-host ו-port קבועים, בלי השרת.
+3. פתיחת שיחה אם מישהו פנוי: השרת מסמן את שניהם IN\_CHAT, שולח `CHAT_START` לנבחר, ומחזיר למבקש את ה-host וה-port. המבקש מתחבר ישירות.
 4. אחרת, ChatRequest נכנס לתור (LinkedList, FIFO).
-5. כשמישהו מתפנה, שולחים לו הודעה.
-6. הצטרפות של מנהל משמרת.
+5. כשמישהו מתפנה (שולח `CHAT_LEAVE`, מתנתק או מתחבר), שולחים לו הודעה על מי שחיכה.
+6. הצטרפות של מנהל משמרת: מקבל מהשרת את הכתובת של העמדה המארחת ומתחבר אליה.
 7. מצב צ'אט בלקוח, עם /exit ליציאה.
-8. רישום השיחה ללוג.
+8. רישום השיחה ללוג (מי, מתי, כמה זמן) בלי לראות את הטקסט. כדי לשמור את הטקסט המלא, העמדה שולחת אותו פעם אחת עם `CHAT_SAVE`.
 
 דוגמה:
 
@@ -806,9 +809,15 @@ public synchronized void becameFree(Employee e) {
 
 ## שאלות למרצה
 
-- [ ] האם מצופה ממשק קונסולה? (כולם)
-- [ ] שמירת נתונים: בהרצאה 04 אין מסד נתונים, אז האם קבצי טקסט מספיקים? האם הנתונים צריכים לשרוד הפעלה מחדש של השרת? (#1)
-- [ ] מה הכוונה במשפט על הצ'אט שיודע שמשתמשים X ו-Y עסוקים? האם הכוונה לשיחה ישירה בין שני מחשבים? (#6)
+- [x] האם מצופה ממשק קונסולה? (כולם)
+
+  נענה ב-3.12.2026: כן, כל הפרויקט הוא אפליקציית קונסול.
+- [x] שמירת נתונים: בהרצאה 04 אין מסד נתונים, אז האם קבצי טקסט מספיקים? האם הנתונים צריכים לשרוד הפעלה מחדש של השרת? (#1)
+
+  נענה ב-3.12.2026: הנתונים נשמרים בקבצים. שרידה אחרי הפעלה מחדש לא חובה, אבל אצלנו זה זול (כל שירות טוען את הקובץ שלו בהפעלה), אז עושים את זה.
+- [x] מה הכוונה במשפט על הצ'אט שיודע שמשתמשים X ו-Y עסוקים? האם הכוונה לשיחה ישירה בין שני מחשבים? (#6)
+
+  נענה ב-3.12.2026: כן. הצ'אט בין X ל-Y לא עובר דרך השרת, אבל השרת יודע שהם מחוברים. חלק 6 וה-API של הצוות עודכנו בהתאם.
 - [ ] אנחנו מתכננים Mediator, Observer ו-State מהרצאה 08 עבור הצ'אט. האם זה מה שאתה מצפה לו? (#6)
 - [ ] לאן מנותבת פנייה לסניף, ומה בדיוק נחשב "פנוי"? (#6)
 - [ ] האם מנהל משמרת יכול להצטרף לכל שיחה בסניף שלו, ומה הוא רואה? (#6)

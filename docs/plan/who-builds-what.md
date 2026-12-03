@@ -25,7 +25,7 @@ Section names below are headings in the [team plan](https://claude.ai/artifact/W
 
 ### TeamMember#1: core server, client and networking
 
-- **Builds:** the server (`ClientHandler`, `RequestRouter`, `Server.sendToBranch` / `sendToAll`), the console client (`ClientConnection`, `PushListener`, `MenuSection`, `ClientMain`), and loading and saving the data files.
+- **Builds:** the server (`ClientHandler`, `RequestRouter`, `Server.sendToBranch` / `sendToAll`), the console client (`ClientConnection`, `PushListener`, `MenuSection`, `ClientMain`), and loading and saving the data files. Also ClientHandler.getRemoteHost() for #6's direct chat.
 - **Relies on:** each part's `registerAll()` and its `Persistable` services. Works alone with a fake `PING` command.
 - **Relied on by:** everyone, for the plumbing, `NotFoundException` and `InvalidInputException`. Also owns the Git repo.
 - **Read in the plan:** Part 1; Team API: Server plumbing, Client plumbing, Protocol commands, How the parts plug together at the end.
@@ -60,7 +60,7 @@ Section names below are headings in the [team plan](https://claude.ai/artifact/W
 
 ### TeamMember#6: chat
 
-- **Builds:** `ChatMessage`, `ChatMediator` (open chat, waiting queue, callback, manager join), the client chat mode, and the `CHAT_*` commands with their pushes.
+- **Builds:** `ChatMessage`, `ChatMediator` on the server (matching, waiting queue, callback, who is busy, manager join), the client side of the direct chat (a chat ServerSocket per client, the peer connections, the chat mode), and the `CHAT_*` commands with their pushes. Chat text goes straight between the two clients, not through the server (decided 2026-12-03).
 - **Relies on:** #2 `SessionManager.getOnlineInBranch`, `getHandler` and `Permissions`; #5 `Logger.log` and `saveChat`; #1 plumbing. Works alone with a fake `getOnlineInBranch`.
 - **Relied on by:** #2, which calls `userOnline` / `userOffline` at login and logout.
 - **Read in the plan:** Part 6; Team API: Services, Protocol commands (`CHAT_*`, `PUSH|CALLBACK`).
