@@ -1,0 +1,21 @@
+# Build output
+out/
+bin/
+*.class
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Runtime files the server writes (seed data in data/*.txt IS committed)
+data/logs/
+data/chats/
+reports/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -10,6 +10,15 @@ with live updates, chain-wide customers (one class per type: New / Returning / V
 reports (opened in Notepad), employee management, cross-branch 1:1 chat with a waiting
 queue + design pattern + shift manager join, logs by action type.
 
+## Project docs
+
+Read these when you need context (they are not loaded automatically):
+- `docs/plan/requirements.md`: requirements breakdown, entities, concurrency points, open questions.
+- `docs/plan/team-plan.md`: full plan; find your part's section ("Part N: ...").
+- `docs/plan/who-builds-what.md`: who depends on whom. TeamMember#1-#6 = Yuri, Moshe, Adi, Eliran, Tomer, Pe'er.
+- `docs/spec/project-spec.pdf`: the original assignment (Hebrew). When the plan and the spec disagree, the spec wins.
+Hebrew versions sit next to them as `*.he.md`.
+
 ## How to help on this project
 
 - This is a graded course project and every member may be examined on the whole system.
