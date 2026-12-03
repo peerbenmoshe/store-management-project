@@ -39,7 +39,7 @@ public class OutOfStockException       extends StoreException { ... }  // Part 4
 
 Every message is a full sentence a user can read.
 
-## Server plumbing (Part 1, `store.server`)
+## Server plumbing (Part 1, `store.part_1_server`)
 
 ```java
 public interface CommandHandler {
@@ -72,7 +72,7 @@ Each part has one setup method that registers its handlers; Part 1 calls all six
 `AuthModule.registerAll()`, `EmployeeModule.registerAll()`, `InventoryModule.registerAll()`,
 `CustomerModule.registerAll()`, `ChatModule.registerAll()`, `ReportModule.registerAll()`.
 
-## Client plumbing (Part 1, `store.client`)
+## Client plumbing (Part 1, `store.part_1_client`)
 
 ```java
 public class ClientConnection {                    // Singleton
@@ -100,7 +100,7 @@ public class ClientMain {
 ## Services (Singletons; the only methods other parts may call)
 
 ```java
-// Part 2: store.auth
+// Part 2: store.part_2_auth
 public class SessionManager {
     public synchronized boolean isOnline(int employeeNumber);
     public synchronized Vector<Employee> getOnlineInBranch(int branchId);
@@ -112,7 +112,7 @@ public class Permissions {
     public static void requireLogin(ClientHandler c) throws PermissionDeniedException;
 }
 
-// Part 3: store.employees
+// Part 3: store.part_3_employees
 public class EmployeeService implements Persistable {
     public synchronized Employee findByNumber(int employeeNumber) throws NotFoundException;
     public synchronized Vector<Employee> getByBranch(int branchId);
@@ -127,7 +127,7 @@ public class ReportService {
     public String dailyReport(int branchId, LocalDate date);
 }
 
-// Part 4: store.inventory
+// Part 4: store.part_4_inventory
 public class InventoryService implements Persistable {
     public Vector<StockItem> getStock(int branchId);
     public Product findProduct(String sku) throws NotFoundException;
@@ -140,7 +140,7 @@ public class InventoryService implements Persistable {
     public Vector<Sale> getSalesCopy();
 }
 
-// Part 5: store.customers
+// Part 5: store.part_5_customers
 public class CustomerService implements Persistable {
     public synchronized Customer findById(String id) throws NotFoundException;
     public synchronized Vector<Customer> getAll();
@@ -158,7 +158,7 @@ public class Logger {
     public void saveChat(String chatId, Vector<ChatMessage> messages);
 }
 
-// Part 6: store.chat
+// Part 6: store.part_6_chat
 public class ChatMediator {
     /** Called by Part 2 right after a login and right before a logout or disconnect. */
     public synchronized void userOnline(Employee e);

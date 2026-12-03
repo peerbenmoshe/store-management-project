@@ -1,4 +1,4 @@
-# Part 2: Login, admin and permissions (owner: Moshe), package `store.auth`
+# Part 2: Login, admin and permissions (owner: Moshe), package `store.part_2_auth`
 
 Completes requirements 2 (login), 3 (admin screen and password policy), 4 (branch-scoped
 view) and 9.g (no double connection from two computers). Decides who you are and what you

@@ -86,8 +86,8 @@ compiled to `out/`. Java version is still an open question for the lecturer.
 
 ```
 javac -d out $(find src -name "*.java")
-java -cp out store.server.ServerMain       # port 7000, reads data/*.txt
-java -cp out store.client.ClientMain       # run several in separate terminals
+java -cp out store.part_1_server.ServerMain       # port 7000, reads data/*.txt
+java -cp out store.part_1_client.ClientMain       # run several in separate terminals
 ```
 
 Seed data lives in `data/` (3 branches, ~20 products, 2-3 employees per branch with a
@@ -108,13 +108,16 @@ user each, 5 customers). Everyone tests against the same IDs.
 
 ## Package map
 
+Each part's folder is `src/store/part_<n>_<name>/`, so the package is `store.part_<n>_<name>`
+(Java requires the package name to match the folder). Shared code stays in `store.common`.
+
 ```
-store.common     shared entities, enums, exceptions, Protocol constants (team OK to change)
-store.server     Server, ClientHandler, RequestRouter, storage          Part 1 Yuri
-store.client     ClientMain, ClientConnection, listener thread          Part 1 Yuri
-store.auth       login, sessions, admin, permissions                    Part 2 Moshe
-store.employees  employees + reports                                    Part 3 Adi
-store.inventory  stock + sales                                          Part 4 Eliran
-store.customers  customers + logging                                    Part 5 Tomer
-store.chat       chat                                                   Part 6 Pe'er
+store.common             shared entities, enums, exceptions, Protocol (team OK to change)
+store.part_1_server      Server, ClientHandler, RequestRouter, storage    Part 1 Yuri
+store.part_1_client      ClientMain, ClientConnection, listener thread    Part 1 Yuri
+store.part_2_auth        login, sessions, admin, permissions              Part 2 Moshe
+store.part_3_employees   employees + reports                              Part 3 Adi
+store.part_4_inventory   stock + sales                                    Part 4 Eliran
+store.part_5_customers   customers + logging                              Part 5 Tomer
+store.part_6_chat        chat                                             Part 6 Pe'er
 ```
