@@ -53,6 +53,7 @@ public class RequestRouter {                       // Singleton
 }
 public class ClientHandler implements Runnable {
     public Employee getEmployee();                 // null until login
+    public String getRemoteHost();                 // this client's IP address, for direct chat (Part 6)
     public void setEmployee(Employee e);           // called only by Part 2's login
     public boolean isAdmin();
     public void setAdmin(boolean admin);           // called only by Part 2's login
@@ -196,23 +197,29 @@ Replies: `OK|<reply>` or `ERROR|<readable message>` (Part 1 sends the error from
 | REPORT_PRODUCTS\|sku,sku,... | report text | shift manager, admin | Part 3 |
 | REPORT_CATEGORIES\|cat,cat,... | report text | shift manager, admin | Part 3 |
 | REPORT_DAILY\|branchId\|date | report text | shift manager, admin | Part 3 |
-| CHAT_REQUEST\|targetBranchId | CONNECTED\|chatId or QUEUED | logged in | Part 6 |
-| CHAT_SEND\|chatId\|text | sent | chat participant | Part 6 |
-| CHAT_LEAVE\|chatId | left | chat participant | Part 6 |
+| CHAT_READY\|port | ready (sent once right after login: the port of this client's chat ServerSocket) | logged in | Part 6 |
+| CHAT_REQUEST\|targetBranchId | CONNECTED\|chatId\|host\|port\|withName\|withBranchId or QUEUED | logged in | Part 6 |
+| CHAT_LEAVE\|chatId | left (you are free again) | chat participant | Part 6 |
 | CHAT_LIST | chatId,name1,name2;... (open chats in my branch) | shift manager | Part 6 |
-| CHAT_JOIN\|chatId | joined | shift manager | Part 6 |
-| CHAT_CALLBACK\|employeeNumber | CONNECTED\|chatId or QUEUED | logged in | Part 6 |
-| CHAT_SAVE\|chatId | saved | chat participant | Part 6 |
+| CHAT_JOIN\|chatId | host\|port (where to connect to join) | shift manager | Part 6 |
+| CHAT_CALLBACK\|employeeNumber | same as CHAT_REQUEST | logged in | Part 6 |
+| CHAT_SAVE\|chatId\|time,fromName,text;... | saved | chat participant | Part 6 |
 
 | Push (server → client, unasked) | Meaning | Sent to | Owner |
 |---|---|---|---|
 | PUSH\|STOCK\|sku\|newQuantity | stock changed | everyone in that branch | Part 4 |
 | PUSH\|CUSTOMER\|id,fullName,phone,type | customer added/changed | everyone | Part 5 |
-| PUSH\|CHAT_START\|chatId\|withName\|withBranchId | a chat opened for you | both participants | Part 6 |
-| PUSH\|CHAT\|chatId\|fromName\|text | a chat message | chat participants | Part 6 |
-| PUSH\|CHAT_END\|chatId\|reason | the chat closed | chat participants | Part 6 |
+| PUSH\|CHAT_START\|chatId\|withName\|withBranchId | a chat opened for you; the other side will connect to your chat port | the employee who was picked | Part 6 |
 | PUSH\|CALLBACK\|employeeNumber\|fullName\|branchId | someone tried to reach you | the employee who became free | Part 6 |
 | PUSH\|INFO\|text | any notice | one client | anyone |
+
+**Chat text does not go through the server** (spec: "at the end of the connection there is no
+link to the server, but it knows users X and Y are busy"). The server only matches people,
+keeps the waiting queue, and knows who is busy. Each client opens its own small chat
+`ServerSocket` after login and reports its port with CHAT_READY. On a match, the requester
+connects straight to the other client's host and port; a joining shift manager connects the
+same way. The lines between two clients are Part 6's own business (see
+`src/store/part_6_chat/CLAUDE.md`), so no other part needs them.
 
 ## Data files (`data/` next to the server; only the owner reads/writes a file)
 

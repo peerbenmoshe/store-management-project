@@ -4,7 +4,7 @@ Dec 3, 2026 · @Pe'er Ben Moshe
 
 ## The project in plain words
 
-We are building a management system for a chain of clothing stores. It is one server program plus a console program that every employee runs on their own computer. The server is like the head office: it keeps all the data. Each console program is like a phone line to the head office. Employees ask it for things, and the head office can also call them with news (a stock change, a chat message).
+We are building a management system for a chain of clothing stores. It is one server program plus a console program that every employee runs on their own computer. The server is like the head office: it keeps all the data. Each console program is like a phone line to the head office. Employees ask it for things, and the head office can also call them with news (a stock change, a new customer, a chat request).
 
 The spec is the course PDF "פרוייקט סיכום בגאווה" (HIT, lecturer Roy Zimon, Semester A 2026). Its 10 requirements in plain words:
 
@@ -107,7 +107,7 @@ client -> server   SELL|SKU-104|2|318765432        (product, quantity, customer 
 server -> client   OK|Sold 2 x Blue shirt, total 170.0
 server -> client   ERROR|Only 1 left in stock
 server -> client   PUSH|STOCK|SKU-104|7          (sent without being asked)
-server -> client   PUSH|CHAT|Dana|Hi, do you have size M?
+server -> client   PUSH|CALLBACK|12|Dana|1    (Dana from branch 1 tried to chat with you)
 ```
 
 Keep all command words as constants in one `Protocol` class, and split a line with `line.split("\\|")`. Each part adds its own commands. Lecture 10's agenda also mentions sending whole objects; text lines are simpler to debug, so this plan uses them (a team choice, not a course rule).
@@ -210,6 +210,7 @@ public class RequestRouter {                       // Singleton
 
 public class ClientHandler implements Runnable {
     public Employee getEmployee();                 // null until login
+    public String getRemoteHost();                 // this client's IP address, for direct chat (TeamMember#6)
     public void setEmployee(Employee e);           // called only by TeamMember#2's login
     public boolean isAdmin();
     public void setAdmin(boolean admin);           // called only by TeamMember#2's login
@@ -370,13 +371,13 @@ Format rules for every line:
 | `REPORT_PRODUCTS\|sku,sku,...` | report text | shift manager, admin | TeamMember#3 |
 | `REPORT_CATEGORIES\|cat,cat,...` | report text | shift manager, admin | TeamMember#3 |
 | `REPORT_DAILY\|branchId\|date` | report text | shift manager, admin | TeamMember#3 |
-| `CHAT_REQUEST\|targetBranchId` | `CONNECTED\|chatId` or `QUEUED` | logged in | TeamMember#6 |
-| `CHAT_SEND\|chatId\|text` | `sent` | chat participant | TeamMember#6 |
-| `CHAT_LEAVE\|chatId` | `left` | chat participant | TeamMember#6 |
+| `CHAT_READY\|port` | `ready` (sent once after login: the port of this client's chat ServerSocket) | logged in | TeamMember#6 |
+| `CHAT_REQUEST\|targetBranchId` | `CONNECTED\|chatId\|host\|port\|withName\|withBranchId` or `QUEUED` | logged in | TeamMember#6 |
+| `CHAT_LEAVE\|chatId` | `left` (you are free again) | chat participant | TeamMember#6 |
 | `CHAT_LIST` | `chatId,name1,name2;...` (open chats in my branch) | shift manager | TeamMember#6 |
-| `CHAT_JOIN\|chatId` | `joined` | shift manager | TeamMember#6 |
-| `CHAT_CALLBACK\|employeeNumber` | `CONNECTED\|chatId` or `QUEUED` | logged in | TeamMember#6 |
-| `CHAT_SAVE\|chatId` | `saved` | chat participant | TeamMember#6 |
+| `CHAT_JOIN\|chatId` | `host\|port` (where to connect to join) | shift manager | TeamMember#6 |
+| `CHAT_CALLBACK\|employeeNumber` | same as `CHAT_REQUEST` | logged in | TeamMember#6 |
+| `CHAT_SAVE\|chatId\|time,fromName,text;...` | `saved` | chat participant | TeamMember#6 |
 
 An error reply is always `ERROR|<readable message>`, sent by Part 1 from the `StoreException`.
 
@@ -384,11 +385,11 @@ An error reply is always `ERROR|<readable message>`, sent by Part 1 from the `St
 | --- | --- | --- | --- |
 | `PUSH\|STOCK\|sku\|newQuantity` | stock changed | everyone in that branch | TeamMember#4 |
 | `PUSH\|CUSTOMER\|id,fullName,phone,type` | customer added or changed | everyone | TeamMember#5 |
-| `PUSH\|CHAT_START\|chatId\|withName\|withBranchId` | a chat opened for you | both participants | TeamMember#6 |
-| `PUSH\|CHAT\|chatId\|fromName\|text` | a chat message | chat participants | TeamMember#6 |
-| `PUSH\|CHAT_END\|chatId\|reason` | the chat closed | chat participants | TeamMember#6 |
+| `PUSH\|CHAT_START\|chatId\|withName\|withBranchId` | a chat opened for you; the other side will connect to your chat port | the employee who was picked | TeamMember#6 |
 | `PUSH\|CALLBACK\|employeeNumber\|fullName\|branchId` | someone tried to reach you | the employee who became free | TeamMember#6 |
 | `PUSH\|INFO\|text` | any notice to show | one client | anyone |
+
+**Chat text does not go through the server** (decided 2026-12-03). The spec says that at the end of the connection there is no link to the server, but it knows users X and Y are busy. So the server only matches people, keeps the waiting queue and knows who is busy. Each client opens its own small chat `ServerSocket` after login and reports its port with `CHAT_READY`. On a match, the requester connects straight to the other client's host and port; a joining shift manager connects the same way. The lines between two clients belong to TeamMember#6 alone, so no other part needs them.
 
 ### Data files
 
@@ -634,7 +635,7 @@ public Sale sell(int branchId, String sku, int qty, String customerId, Employee 
 4. `CustomerService` (Singleton): add, edit, find by ID, list, and optionally upgrade a type (New to Returning after the first purchase). Keep customers in a `HashMap` keyed by ID, used only inside `synchronized` methods.
 5. Every customer change goes to all connected clients with `sendToAll("PUSH|CUSTOMER|...")`, because the list is chain-wide.
 6. Logger (Singleton): a `LogType` enum (EMPLOYEE, CUSTOMER, SALE, CHAT), a `LogEntry`, and one background thread that writes entries to a file per type with `PrintWriter` (lecture 04). Everyone calls `Logger.getInstance().log(type, text)`.
-7. Give TeamMember#6 a way to save a chat's full text when the user chooses to.
+7. Give TeamMember#6 a way to save a chat's full text when the user chooses to. The client sends the text with CHAT\_SAVE, because chat text never passes through the server otherwise.
 
 **Example 1:** a customer type, overriding the abstract method (lecture 07).
 
@@ -681,7 +682,9 @@ private void writerLoop() {
 
 **Completes:** requirement 9 (9.a to 9.f): cross-branch chat, the waiting queue, the callback notice, and a shift manager joining. 9.g (no chat from two computers) comes free with TeamMember#2's login block. This is the hardest feature, so it gets a whole part.
 
-> **Team API for this part. This is our API; follow it exactly, or talk with the team before changing it.** Provides: `ChatMessage`, `ChatMediator` (including `userOnline` / `userOffline` for TeamMember#2), the commands `CHAT_*`, and the pushes `PUSH|CHAT_START`, `PUSH|CHAT`, `PUSH|CHAT_END`, `PUSH|CALLBACK`. Uses: `SessionManager.getOnlineInBranch`, `getHandler` and `Permissions` (TeamMember#2), `Logger.log` and `saveChat` (TeamMember#5), and Part 1's plumbing. Work alone against their stubs: a fake `getOnlineInBranch` that returns two test employees is enough to build the whole queue.
+**Decided 2026-12-03: chat text goes directly between the two clients.** The spec says that at the end of the connection there is no link to the server, but it knows users X and Y are busy. Think of a switchboard: the operator (the server) connects your call and sees that both lines are busy, but doesn't listen in. So the server matches people, keeps the waiting queue and tracks who is busy. Once matched, the two clients talk over their own socket. Each client opens a small chat `ServerSocket` after login (lecture 10) and reports its port with `CHAT_READY`; the requester gets the other side's host and port and connects there.
+
+> **Team API for this part. This is our API; follow it exactly, or talk with the team before changing it.** Provides: `ChatMessage`, `ChatMediator` (including `userOnline` / `userOffline` for TeamMember#2), the commands `CHAT_*`, and the pushes `PUSH|CHAT_START`, `PUSH|CALLBACK`. Uses: `SessionManager.getOnlineInBranch`, `getHandler` and `Permissions` (TeamMember#2), `Logger.log` and `saveChat` (TeamMember#5), and Part 1's plumbing, including `ClientHandler.getRemoteHost`. Work alone against their stubs: a fake `getOnlineInBranch` that returns two test employees is enough to build the whole queue.
 
 Think of it like a call center. You call another branch. If an agent is free, you're connected. If not, your name goes on a list, and the first agent to hang up sees "Dana from Branch 1 tried to reach you" and can call back.
 
@@ -689,20 +692,20 @@ Think of it like a call center. You call another branch. If an agent is free, yo
 
 **The design pattern requirement (9.f).** Lecture 08 gives a direct fit, and you can name all three in the presentation:
 
-- **Mediator:** lecture 08 describes a mediator that is created first, that every object registers with, and that all objects talk through, never to each other directly. That is exactly a `ChatMediator` on the server that relays every message between participants.
+- **Mediator:** lecture 08 describes a mediator that every object registers with and talks through, never to each other directly. Here the server's `ChatMediator` is the only one that decides who talks with whom: employees ask it, and it matches them and hands out the address. On the client, the hosting side's `ChatRoom` is a second, small mediator that forwards each message to everyone connected to it, which is how a joining manager sees both sides.
 - **Observer:** waiting employees are observers; when someone in the target branch becomes free, the subject notifies them.
 - **State:** each online employee is in a FREE or IN\_CHAT state, and what a chat request does depends on that state.
 
 **Work approach, in order:**
 
-1. A FREE / IN\_CHAT state for every online employee. Ask TeamMember#2's `SessionManager` who is online in a branch.
-2. `ChatSession` (participants and a `Vector<ChatMessage>`) and the `ChatMediator` that relays each message to every participant with Part 1's `send`.
-3. Open a chat: look for a FREE employee in the target branch. If found, mark both IN\_CHAT and start the session.
+1. Server: a FREE / IN\_CHAT state for every online employee, plus their chat host and port (from `CHAT_READY` and `ClientHandler.getRemoteHost`). Ask TeamMember#2's `SessionManager` who is online in a branch.
+2. Client: a chat `ServerSocket` on its own thread that accepts direct connections (lecture 10), a reader thread per connection, and a `ChatRoom` on the hosting side that forwards each line to the others. Test it first with two clients and a hard-coded host and port, without the server.
+3. Open a chat: look for a FREE employee in the target branch. If found, mark both IN\_CHAT, push `CHAT_START` to the one picked, and reply to the requester with their host and port. The requester connects directly.
 4. If none is free, add a `ChatRequest` to that branch's waiting queue (a `LinkedList` used as a FIFO queue, lecture 05).
-5. When an employee becomes FREE (a chat ends, or they log in), check their branch's queue and push a notice to them. They accept and call the requester back.
-6. Manager join: a shift manager picks an open chat in their branch and is added as a third participant.
+5. When an employee becomes FREE (they send `CHAT_LEAVE`, disconnect, or log in), check their branch's queue and push a notice to them. They accept and call the requester back.
+6. Manager join: a shift manager picks an open chat in their branch, gets the host's address from the server, and connects there as a third participant.
 7. Chat mode on the client: while chatting, incoming lines print freely and `/exit` leaves. This avoids chat text printing over a menu.
-8. Log each chat (who, when, how long) through TeamMember#5's logger, and the full text if the user chooses to save it.
+8. Log each chat (who, when, how long) through TeamMember#5's logger; the server knows this without seeing the text. To save the full text, the client sends it once with `CHAT_SAVE`.
 
 **Example:** the core matching logic. Both methods are `synchronized` on the mediator, so a request and a "became free" event can never interleave (lecture 09).
 
@@ -733,9 +736,9 @@ public synchronized void becameFree(Employee e) {
 }
 ```
 
-**Watch out for:** a user who disconnects mid-chat. Their partner must be told, set to FREE, and the queue checked again. Also avoid locking two objects in opposite orders (the dining philosophers deadlock in lecture 09); one lock on the mediator keeps it simple.
+**Watch out for:** a partner whose program crashes mid-chat. Your `readLine()` returns null: show that they left and send `CHAT_LEAVE`, so the server sets you FREE and checks the queue. The server also hears `userOffline` for the one who crashed. Also avoid locking two objects in opposite orders (the dining philosophers deadlock in lecture 09); one lock on the mediator keeps it simple.
 
-**Done when:** two clients in different branches chat; a third request waits in the queue and gets the callback notice when a chat ends; a manager can join; and the chat appears in the log.
+**Done when:** two clients in different branches chat directly while the server shows both as busy; a third request waits in the queue and gets the callback notice when a chat ends; a manager can join; and the chat appears in the log.
 
 ## Schedule
 
@@ -751,9 +754,15 @@ The spec gives no deadline, so this assumes about 6 weeks. Stretch or squeeze th
 
 The spec leaves these open. The part in brackets is who it affects most. Tick them off as you get answers.
 
-- [ ] Is a console app what you expect? The spec doesn't say it. (everyone)
-- [ ] Lecture 04 says databases aren't taught, so we plan on text files. Is that fine, and must data survive a restart? (Part 1)
-- [ ] What does "at the end of the connection there is no link to the server, but it knows X and Y are busy" mean? Should the chat be peer-to-peer once matched? (Part 6)
+- [x] Is a console app what you expect? The spec doesn't say it. (everyone)
+
+  Answered 2026-12-03: yes, the whole project is a console app.
+- [x] Lecture 04 says databases aren't taught, so we plan on text files. Is that fine, and must data survive a restart? (Part 1)
+
+  Answered 2026-12-03: data is stored in files. Surviving a restart wasn't required, but it's cheap here (every service loads its file on start), so we do it.
+- [x] What does "at the end of the connection there is no link to the server, but it knows X and Y are busy" mean? Should the chat be peer-to-peer once matched? (Part 6)
+
+  Answered 2026-12-03: the chat between X and Y does not flow through the server, but the server knows they are connected. Part 6 and the Team API were updated for this.
 - [ ] We plan Mediator, Observer and State from lecture 08 for the chat. Is that what you expect? (Part 6)
 - [ ] Does a chat request go to a branch, with any free employee there answering? Is "free" the same as "not in a chat"? (Part 6)
 - [ ] Can a shift manager join any chat in their branch, and does the other side see them join? (Part 6)
