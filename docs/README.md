@@ -6,6 +6,7 @@
 | [plan/requirements.md](plan/requirements.md) | Requirements breakdown: features, entities, concurrency points, questions for the lecturer, build order. Hebrew: [requirements.he.md](plan/requirements.he.md) |
 | [plan/team-plan.md](plan/team-plan.md) | Full team plan: the six parts, lecture map, Team API, per-part work approach, schedule. Hebrew: [team-plan.he.md](plan/team-plan.he.md) |
 | [plan/who-builds-what.md](plan/who-builds-what.md) | One-page map: who builds what, who depends on whom |
+| [SETUP_HE.md](SETUP_HE.md) | Hebrew setup guide: install Git, JDK and Claude Code, clone, switch to your branch, daily workflow, do's and don'ts |
 | [TEAM_API.md](TEAM_API.md) | The binding Team API (repo copy, loaded by Claude Code via the root CLAUDE.md) |
 
 The plan docs say TeamMember#1 to #6. They are: #1 Yuri, #2 Moshe, #3 Adi, #4 Eliran, #5 Tomer, #6 Pe'er.
