@@ -1,7 +1,7 @@
 # Part 1: Core server, client and networking (owner: Yuri)
 
-Packages `store.server` and `store.client` (this file covers both; Claude Code loads it
-for files under `store/server/`. The client side follows the same rules).
+Packages `store.part_1_server` and `store.part_1_client`. This file covers both;
+`src/store/part_1_client/CLAUDE.md` imports it, so Claude Code loads it in either folder.
 
 Completes requirement 1 (client-server), data storage, and final integration. This is the
 road everyone else drives on, so it goes first.

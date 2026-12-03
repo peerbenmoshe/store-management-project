@@ -1,4 +1,4 @@
-# Part 5: Customers and logs (owner: Tomer), package `store.customers`
+# Part 5: Customers and logs (owner: Tomer), package `store.part_5_customers`
 
 Completes requirements 6 (chain-wide customers, one class per type with its own deal) and
 10 (logs by action type, including saved chat text).

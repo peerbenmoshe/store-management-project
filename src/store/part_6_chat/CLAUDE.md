@@ -1,4 +1,4 @@
-# Part 6: Chat (owner: Pe'er), package `store.chat`
+# Part 6: Chat (owner: Pe'er), package `store.part_6_chat`
 
 Completes requirement 9.a-9.f: cross-branch 1:1 chat, the waiting queue, the callback
 notice, a shift manager joining, saving chats. 9.g (no chat from two computers) comes free

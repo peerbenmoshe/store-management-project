@@ -1,4 +1,4 @@
-# Part 4: Inventory and sales (owner: Eliran), package `store.inventory`
+# Part 4: Inventory and sales (owner: Eliran), package `store.part_4_inventory`
 
 Completes requirement 5 (per-branch inventory: show, buy/restock, sell, live updates) and
 the sale records that reports depend on.

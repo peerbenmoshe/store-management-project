@@ -1,4 +1,4 @@
-# Part 3: Employees and reports (owner: Adi), package `store.employees`
+# Part 3: Employees and reports (owner: Adi), package `store.part_3_employees`
 
 Completes requirements 8 (employee management) and 7 (reports: by branch, by product, by
 category, daily; opened in Notepad).
