@@ -8,4 +8,7 @@ public class FreeState extends ChatState {
 
     @Override
     public String getName() { return "FREE"; }
+
+    @Override
+    public void checkCanStartChat() { }
 }

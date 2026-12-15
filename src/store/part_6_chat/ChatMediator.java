@@ -3,6 +3,7 @@ package store.part_6_chat;
 import java.util.HashMap;
 
 import store.common.Employee;
+import store.common.InvalidInputException;
 import store.part_1_server.ClientHandler;
 
 /**
@@ -45,6 +46,51 @@ public class ChatMediator {
         user.setHost(client.getRemoteHost());
         user.setPort(port);
         user.setState(new FreeState());
+    }
+
+    /** CHAT_REQUEST|branch: pairs the requester with a free employee there. Returns CONNECTED|... or QUEUED. */
+    public String requestChat(ClientHandler client, int targetBranch) throws InvalidInputException {
+        ChatUser requester = null;
+        ChatUser picked = null;
+        ChatSession session = null;
+        String pushString = null;
+        String replyString = null;
+
+        synchronized (this) {
+            Employee employee = client.getEmployee();
+            if (employee == null) throw new InvalidInputException("Please log in first.");
+            requester = users.get(employee.getEmployeeNumber());
+            if (requester == null) throw new InvalidInputException("Please log in first.");
+            ChatState requesterState = requester.getState();
+            requesterState.checkCanStartChat();
+            picked = findFreeUser(targetBranch, requester);
+            if (picked == null) return "QUEUED";
+            session = new ChatSession(nextChatId++, picked, requester);
+            sessions.put(session.getChatId(), session);
+            requester.setState(new InChatState());
+            requester.setSession(session);
+            picked.setState(new InChatState());
+            picked.setSession(session);
+
+            pushString = "PUSH|CHAT_START|" + session.getChatId() + "|" + requester.getEmployee().getFullName() + "|" + requester.getEmployee().getBranchId();
+            replyString = "CONNECTED|" + session.getChatId() + "|" + picked.getHost() + "|" + picked.getPort() + "|" + picked.getEmployee().getFullName() + "|" + picked.getEmployee().getBranchId();
+        }
+
+        // send only after the lock is released
+        picked.getHandler().send(pushString);
+        return replyString;
+    }
+
+    /** First free user in the branch, never the requester; null if none. Call only inside the lock. */
+    private ChatUser findFreeUser(int branchId, ChatUser requester) {
+        for (ChatUser user : users.values()) {
+            if (user.getEmployee().getBranchId() == branchId) {
+                if (user != requester && user.getState().canBePicked()) {
+                    return user;
+                } 
+            }
+        }
+        return null;
     }
 
     /** For tests: the user's state name, or NONE if they have no record. */
