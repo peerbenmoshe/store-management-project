@@ -1,72 +1,103 @@
 package store.part_6_chat;
 
 import store.common.Employee;
+import store.common.InvalidInputException;
 import store.common.Role;
 import store.part_1_server.ClientHandler;
-import store.common.InvalidInputException;
 
-/** Checks the user states in ChatMediator without the network. */
+/** Tests ChatMediator without the network. Each check prints OK or FAIL. */
 public class ChatMediatorTest {
+    private static ChatMediator mediator = ChatMediator.getInstance();
+
     public static void main(String[] args) {
+        System.out.println("=== 1. States: online, ready, offline ===");
         Employee dana = new Employee("1000", "Dana Danini", "0501234567", "11", 1, 101, Role.SELLER);
-
-        ClientHandler handler = new ClientHandler();
-        handler.setEmployee(dana);
-
-        ChatMediator mediator = ChatMediator.getInstance();
-
-        System.out.println("before all: " + mediator.getStateName(dana.getEmployeeNumber()));
+        ClientHandler danaHandler = handlerFor(dana);
+        check("before login", mediator.getStateName(101), "NONE");
         mediator.userOnline(dana);
-        System.out.println("after online: " + mediator.getStateName(dana.getEmployeeNumber()));
-        mediator.chatReady(handler, 9101);
-        System.out.println("after chat ready: " + mediator.getStateName(dana.getEmployeeNumber()));
-        mediator.chatReady(handler, 9101);
-        System.out.println("after second chat ready: " + mediator.getStateName(dana.getEmployeeNumber()));
+        check("after userOnline", mediator.getStateName(101), "OFFLINE");
+        mediator.chatReady(danaHandler, 9101);
+        check("after CHAT_READY", mediator.getStateName(101), "FREE");
+        mediator.chatReady(danaHandler, 9101);
+        check("second CHAT_READY changes nothing", mediator.getStateName(101), "FREE");
         mediator.userOffline(dana);
-        mediator.chatReady(handler, 9101);
-        System.out.println("after offline: " + mediator.getStateName(dana.getEmployeeNumber()));
+        mediator.chatReady(danaHandler, 9101);
+        check("CHAT_READY after logout does not bring her back", mediator.getStateName(101), "NONE");
+        mediator.chatReady(new ClientHandler(), 9101);
+        System.out.println("OK   CHAT_READY with no employee did not crash");
 
-        ClientHandler emptyHandler = new ClientHandler();
-        mediator.chatReady(emptyHandler, 9101);
-        System.out.println("chat ready with no employee did not crash");
-
+        System.out.println("\n=== 2. Matching: Dana (branch 1) asks branch 2 ===");
         Employee avi = new Employee("1001", "Avi Avivi", "0529876543", "10", 2, 201, Role.SELLER);
-        ClientHandler aviHandler = new ClientHandler();
-        aviHandler.setEmployee(avi);
-        mediator.userOnline(avi);
-        mediator.chatReady(aviHandler, 9201);
-        mediator.userOnline(dana);
-        mediator.chatReady(handler, 9101);
+        ClientHandler aviHandler = login(avi, 9201);
+        login(dana, danaHandler, 9101);
+        check("reply to Dana", request(danaHandler, 2), "CONNECTED|1|localhost|9201|Avi Avivi|2");
+        check("Dana", mediator.getStateName(101), "IN_CHAT");
+        check("Avi", mediator.getStateName(201), "IN_CHAT");
+        check("Dana asks again", request(danaHandler, 2), "ERROR: You are already in a chat.");
 
-        try {
-            String response = mediator.requestChat(handler, 2);
-            System.out.println("request chat response: " + response);
-            System.out.println("dana after request chat: " + mediator.getStateName(dana.getEmployeeNumber()));
-            System.out.println("avi after request chat: " + mediator.getStateName(avi.getEmployeeNumber()));
-        }
-        catch (InvalidInputException e) {
-            System.out.println("request chat failed: " + e.getMessage());
-        }
+        System.out.println("\n=== 3. Queue and D8: Free User (branch 1) asks empty branches ===");
+        Employee free = new Employee("1002", "Free User", "0541111112", "13", 1, 102, Role.SELLER);
+        ClientHandler freeHandler = login(free, 9102);
+        check("asks branch 3", request(freeHandler, 3), "QUEUED");
+        check("queue of branch 3", "" + mediator.getQueueSize(3), "1");
+        check("asks branch 3 again", request(freeHandler, 3),
+                "ERROR: You are already waiting for a chat with branch 3");
+        check("asks branch 4 (replaces)", request(freeHandler, 4), "QUEUED");
+        check("queue of branch 3", "" + mediator.getQueueSize(3), "0");
+        check("queue of branch 4", "" + mediator.getQueueSize(4), "1");
 
-        try {
-            String response = mediator.requestChat(handler, 2);
-            System.out.println("request chat response: " + response);
-        }
-        catch (InvalidInputException e) {
-            System.out.println("request chat failed: " + e.getMessage());
-        }
+        System.out.println("\n=== 4. D3: Bon (branch 4) asks branch 1; Dana is busy, Free User is picked ===");
+        Employee bon = new Employee("1003", "Bon Bonito", "0542222223", "14", 4, 401, Role.SELLER);
+        ClientHandler bonHandler = login(bon, 9401);
+        check("reply to Bon", request(bonHandler, 1), "CONNECTED|2|localhost|9102|Free User|1");
+        System.out.println("     (above: Free User gets INFO about branch 4, then CHAT_START)");
+        check("Free User", mediator.getStateName(102), "IN_CHAT");
+        check("queue of branch 4", "" + mediator.getQueueSize(4), "0");
 
-        Employee freeUser = new Employee("1002", "Free User", "0541111112", "13", 1, 102, Role.SELLER);
-        ClientHandler freeHandler = new ClientHandler();
-        freeHandler.setEmployee(freeUser);
-        mediator.userOnline(freeUser);
-        mediator.chatReady(freeHandler, 9102);
+        System.out.println("\n=== 5. Logout leaves the queue ===");
+        Employee gil = new Employee("1004", "Gil Gilad", "0543333334", "15", 3, 301, Role.SELLER);
+        ClientHandler gilHandler = login(gil, 9301);
+        check("Gil asks branch 5", request(gilHandler, 5), "QUEUED");
+        check("queue of branch 5", "" + mediator.getQueueSize(5), "1");
+        mediator.userOffline(gil);
+        check("queue of branch 5 after logout", "" + mediator.getQueueSize(5), "0");
+        check("Gil", mediator.getStateName(301), "NONE");
+    }
+
+    /** A fake connection that belongs to this employee. */
+    private static ClientHandler handlerFor(Employee e) {
+        ClientHandler h = new ClientHandler();
+        h.setEmployee(e);
+        return h;
+    }
+
+    /** userOnline + CHAT_READY with a new connection. */
+    private static ClientHandler login(Employee e, int port) {
+        ClientHandler h = handlerFor(e);
+        login(e, h, port);
+        return h;
+    }
+
+    /** userOnline + CHAT_READY with an existing connection. */
+    private static void login(Employee e, ClientHandler h, int port) {
+        mediator.userOnline(e);
+        mediator.chatReady(h, port);
+    }
+
+    /** CHAT_REQUEST; returns the reply, or "ERROR: " + the message. */
+    private static String request(ClientHandler h, int branch) {
         try {
-           String response = mediator.requestChat(freeHandler, 3);
-           System.out.println("request chat response: " + response);
+            return mediator.requestChat(h, branch);
+        } catch (InvalidInputException e) {
+            return "ERROR: " + e.getMessage();
         }
-        catch (InvalidInputException e) {
-            System.out.println("request chat failed: " + e.getMessage());
+    }
+
+    private static void check(String what, String actual, String expected) {
+        if (actual.equals(expected)) {
+            System.out.println("OK   " + what + ": " + actual);
+        } else {
+            System.out.println("FAIL " + what + ": got " + actual + ", expected " + expected);
         }
     }
 }

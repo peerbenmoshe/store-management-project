@@ -1,6 +1,7 @@
 package store.part_6_chat;
 
 import java.util.HashMap;
+import java.util.LinkedList;
 
 import store.common.Employee;
 import store.common.InvalidInputException;
@@ -15,6 +16,8 @@ public class ChatMediator {
 
     private final HashMap<Integer, ChatUser> users = new HashMap<Integer, ChatUser>();       // by employee number
     private final HashMap<Integer, ChatSession> sessions = new HashMap<Integer, ChatSession>(); // by chatId
+    private final HashMap<Integer, LinkedList<ChatRequest>> waitingByBranch = new HashMap<Integer, LinkedList<ChatRequest>>(); // FIFO per target branch
+    private final HashMap<Integer, ChatRequest> waitingByUser = new HashMap<Integer, ChatRequest>(); // by requester's number
     private int nextChatId = 1;
 
     private ChatMediator() { }
@@ -32,7 +35,10 @@ public class ChatMediator {
 
     /** Called by Part 2 before logout or on disconnect. */
     public synchronized void userOffline(Employee e) {
-        users.remove(e.getEmployeeNumber());
+        ChatUser user = users.remove(e.getEmployeeNumber());
+        if (user != null) {
+            removeWaiting(user);
+        }
     }
 
     /** CHAT_READY|port: stores where the client listens and makes the user FREE. */
@@ -55,6 +61,7 @@ public class ChatMediator {
         ChatSession session = null;
         String pushString = null;
         String replyString = null;
+        String infoString = null;
 
         synchronized (this) {
             Employee employee = client.getEmployee();
@@ -63,22 +70,72 @@ public class ChatMediator {
             if (requester == null) throw new InvalidInputException("Please log in first.");
             ChatState requesterState = requester.getState();
             requesterState.checkCanStartChat();
+            ChatRequest existingRequest = waitingByUser.get(requester.getEmployee().getEmployeeNumber());
+            if (existingRequest != null) {
+                int existingBranchRequest = existingRequest.getTargetBranch();
+                if (existingBranchRequest == targetBranch) {
+                    throw new InvalidInputException("You are already waiting for a chat with branch " + existingRequest.getTargetBranch());
+                }
+                removeWaiting(requester);
+            }
             picked = findFreeUser(targetBranch, requester);
-            if (picked == null) return "QUEUED";
+            if (picked == null) {
+                addWaiting(requester, targetBranch);
+                return "QUEUED";
+            }
             session = new ChatSession(nextChatId++, picked, requester);
             sessions.put(session.getChatId(), session);
             requester.setState(new InChatState());
             requester.setSession(session);
             picked.setState(new InChatState());
             picked.setSession(session);
+            ChatRequest removedRequest = removeWaiting(picked);
+            if (removedRequest != null) {
+                infoString = "PUSH|INFO|Your waiting request for branch " + removedRequest.getTargetBranch() + " was cancelled.";
+            }
 
             pushString = "PUSH|CHAT_START|" + session.getChatId() + "|" + requester.getEmployee().getFullName() + "|" + requester.getEmployee().getBranchId();
             replyString = "CONNECTED|" + session.getChatId() + "|" + picked.getHost() + "|" + picked.getPort() + "|" + picked.getEmployee().getFullName() + "|" + picked.getEmployee().getBranchId();
         }
 
         // send only after the lock is released
+        if (infoString != null) {
+            picked.getHandler().send(infoString);
+        }
         picked.getHandler().send(pushString);
         return replyString;
+    }
+
+    /** Puts the user at the end of the branch's queue. Call only inside the lock. */
+    private void addWaiting(ChatUser user, int branchId) {
+        LinkedList<ChatRequest> queue = waitingByBranch.get(branchId);
+        if (queue == null) {
+            queue = new LinkedList<ChatRequest>();
+            waitingByBranch.put(branchId, queue);
+        }
+        ChatRequest request = new ChatRequest(user, branchId);
+        queue.addLast(request);
+        waitingByUser.put(user.getEmployee().getEmployeeNumber(), request);
+    }
+
+    /** Removes the user's waiting request from both maps; returns it, or null if there was none. Call only inside the lock. */
+    private ChatRequest removeWaiting(ChatUser user) {
+        ChatRequest request = waitingByUser.remove(user.getEmployee().getEmployeeNumber());
+        if (request == null) {
+            return null;
+        }
+        LinkedList<ChatRequest> queue = waitingByBranch.get(request.getTargetBranch());
+        if (queue != null) {
+            queue.remove(request);
+        }
+        return request;
+    }
+
+    /** For tests: how many requests wait for this branch. */
+    public synchronized int getQueueSize(int branchId) {
+        LinkedList<ChatRequest> queue = waitingByBranch.get(branchId);
+        if (queue == null) return 0;
+        return queue.size();
     }
 
     /** First free user in the branch, never the requester; null if none. Call only inside the lock. */
