@@ -62,6 +62,17 @@ public class ChatMediatorTest {
         mediator.userOffline(gil);
         check("queue of branch 5 after logout", "" + mediator.getQueueSize(5), "0");
         check("Gil", mediator.getStateName(301), "NONE");
+
+        System.out.println("\n=== 6. Callback ===");
+        Employee hana = new Employee("1005", "Hana Hanani", "0544444445", "16", 1, 103, Role.SELLER);
+        ClientHandler hanaHandler = login(hana, 9103);
+        check("Hana asks branch 6", request(hanaHandler, 6), "QUEUED");
+        Employee ido = new Employee("1006", "Ido Idoni", "0545555556", "17", 6, 601, Role.SELLER);
+        login(ido, 9601);
+        System.out.println("     (above: Ido gets CALLBACK about Hana, Hana gets INFO)");
+        check("branch 6 queue size", "" + mediator.getQueueSize(6), "0");
+        check("Hana (a callback opens no chat)", mediator.getStateName(103), "FREE");
+        check("Ido", mediator.getStateName(601), "FREE");
     }
 
     /** A fake connection that belongs to this employee. */

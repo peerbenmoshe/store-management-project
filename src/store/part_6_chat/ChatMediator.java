@@ -2,6 +2,7 @@ package store.part_6_chat;
 
 import java.util.HashMap;
 import java.util.LinkedList;
+import java.util.Vector;
 
 import store.common.Employee;
 import store.common.InvalidInputException;
@@ -41,17 +42,47 @@ public class ChatMediator {
         }
     }
 
-    /** CHAT_READY|port: stores where the client listens and makes the user FREE. */
-    public synchronized void chatReady(ClientHandler client, int port) {
-        Employee employee = client.getEmployee();
-        if (employee == null) return;
-        ChatUser user = users.get(employee.getEmployeeNumber());
-        if (user == null) return;
-        if (!(user.getState() instanceof OfflineState)) return;
-        user.setHandler(client);
-        user.setHost(client.getRemoteHost());
-        user.setPort(port);
-        user.setState(new FreeState());
+    /** CHAT_READY|port: stores where the client listens, makes the user FREE and checks the queue. */
+    public void chatReady(ClientHandler client, int port) {
+        Vector<OutgoingMessage> out = new Vector<OutgoingMessage>();
+        synchronized (this) {
+            Employee employee = client.getEmployee();
+            if (employee == null) return;
+            ChatUser user = users.get(employee.getEmployeeNumber());
+            if (user == null) return;
+            if (!(user.getState() instanceof OfflineState)) return;
+            user.setHandler(client);
+            user.setHost(client.getRemoteHost());
+            user.setPort(port);
+            user.setState(new FreeState());
+            notifyNextWaiting(user, out);
+        }
+        sendAll(out);
+    }
+
+    /**
+     * D4: the user just became free, so the first one waiting for their branch is called back.
+     * Adds the pushes to 'out'. Call only inside the lock.
+     */
+    private void notifyNextWaiting(ChatUser freed, Vector<OutgoingMessage> out) {
+        int freedBranch = freed.getEmployee().getBranchId();
+        LinkedList<ChatRequest> branchQueue = waitingByBranch.get(freedBranch);
+        if (branchQueue == null || branchQueue.isEmpty()) {return;}
+        ChatRequest firstRequest = branchQueue.getFirst();
+        if (firstRequest.getRequester() == freed) {return;}
+        ChatUser requester = firstRequest.getRequester();
+        removeWaiting(requester);
+        String callbackMessage = "PUSH|CALLBACK|" + requester.getEmployee().getEmployeeNumber() + "|" + requester.getEmployee().getFullName() + "|" + requester.getEmployee().getBranchId();
+        out.add(new OutgoingMessage(freed.getHandler(), callbackMessage));
+        String infoMessage = "PUSH|INFO|" + freed.getEmployee().getFullName() + " from branch " + freedBranch + " was told you called.";
+        out.add(new OutgoingMessage(requester.getHandler(), infoMessage));
+    }
+
+    /** Sends every collected push. Call only after the lock is released. */
+    private void sendAll(Vector<OutgoingMessage> out) {
+        for (OutgoingMessage m : out) {
+            m.getTo().send(m.getLine());
+        }
     }
 
     /** CHAT_REQUEST|branch: pairs the requester with a free employee there. Returns CONNECTED|... or QUEUED. */
