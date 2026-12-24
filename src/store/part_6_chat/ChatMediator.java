@@ -34,12 +34,59 @@ public class ChatMediator {
         users.put(e.getEmployeeNumber(), user);
     }
 
-    /** Called by Part 2 before logout or on disconnect. */
-    public synchronized void userOffline(Employee e) {
-        ChatUser user = users.remove(e.getEmployeeNumber());
-        if (user != null) {
-            removeWaiting(user);
+    /** Called by Part 2 before logout or on disconnect: leaves the queue and any chat. */
+    public void userOffline(Employee e) {
+        Vector<OutgoingMessage> out = new Vector<OutgoingMessage>();
+        synchronized (this) {
+            ChatUser user = users.remove(e.getEmployeeNumber());
+            if (user != null) {
+                removeWaiting(user);
+                removeFromChat(user, out);
+            }
         }
+        sendAll(out);
+    }
+
+    /** CHAT_LEAVE|chatId: the user leaves the chat and becomes FREE. Leaving twice is harmless. */
+    public String leaveChat(ClientHandler client, int chatId) throws InvalidInputException {
+        Vector<OutgoingMessage> out = new Vector<OutgoingMessage>();
+        synchronized (this) {
+            Employee employee = client.getEmployee();
+            if (employee == null) throw new InvalidInputException("Please log in first.");
+            ChatUser user = users.get(employee.getEmployeeNumber());
+            if (user == null) throw new InvalidInputException("Please log in first.");
+            ChatSession session = user.getSession();
+            if (session == null || session.getChatId() != chatId) {return "left";}
+            removeFromChat(user, out);
+            user.setState(new FreeState());
+            notifyNextWaiting(user, out);
+        }
+        sendAll(out);
+        return "left";
+    }
+
+    /**
+     * Takes the user out of their session. D5: if they were the host, or only one person is
+     * left, the whole session ends. Call only inside the lock.
+     */
+    private void removeFromChat(ChatUser user, Vector<OutgoingMessage> out) {
+        ChatSession session = user.getSession();
+        if (session == null) {return;}
+        session.removeParticipant(user);
+        user.setSession(null);
+        if (session.getHost() == user || session.getParticipants().size() <= 1) {
+            endSession(session, out);
+        }
+    }
+
+    /** D10: frees everyone still in the session and closes it. Call only inside the lock. */
+    private void endSession(ChatSession session, Vector<OutgoingMessage> out) {
+        for (ChatUser participant : session.getParticipants()) {
+            participant.setState(new FreeState());
+            participant.setSession(null);
+            notifyNextWaiting(participant, out);
+        }
+        sessions.remove(session.getChatId());
     }
 
     /** CHAT_READY|port: stores where the client listens, makes the user FREE and checks the queue. */

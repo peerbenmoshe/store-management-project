@@ -73,6 +73,15 @@ public class ChatMediatorTest {
         check("branch 6 queue size", "" + mediator.getQueueSize(6), "0");
         check("Hana (a callback opens no chat)", mediator.getStateName(103), "FREE");
         check("Ido", mediator.getStateName(601), "FREE");
+
+        System.out.println("\n=== 7. Leave chat, remove from chat, end session ===");
+        check("Hana requests branch 2", request(hanaHandler, 2), "QUEUED");
+        check("Dana leaves chat", leave(danaHandler, 1), "left");
+        check("Dana state", mediator.getStateName(danaHandler.getEmployee().getEmployeeNumber()), "FREE");
+        check("Avi state", mediator.getStateName(aviHandler.getEmployee().getEmployeeNumber()), "FREE");
+        check("Dana leaves chat again", leave(danaHandler, 1), "left");
+        mediator.userOffline(bon);
+        check("Free User state", mediator.getStateName(freeHandler.getEmployee().getEmployeeNumber()), "FREE");
     }
 
     /** A fake connection that belongs to this employee. */
@@ -100,6 +109,15 @@ public class ChatMediatorTest {
         try {
             return mediator.requestChat(h, branch);
         } catch (InvalidInputException e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    private static String leave(ClientHandler h, int chatId) {
+        try {
+            return mediator.leaveChat(h, chatId);
+        }
+        catch (InvalidInputException e) {
             return "ERROR: " + e.getMessage();
         }
     }
