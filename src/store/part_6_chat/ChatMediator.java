@@ -6,6 +6,7 @@ import java.util.Vector;
 
 import store.common.Employee;
 import store.common.InvalidInputException;
+import store.common.Role;
 import store.part_1_server.ClientHandler;
 
 /**
@@ -168,6 +169,62 @@ public class ChatMediator {
         }
         sendAll(out);
         return reply;
+    }
+
+    /** CHAT_LIST: open chats with someone from the manager's branch, as chatId,name1,name2;... */
+    public synchronized String listChats(ClientHandler client) throws InvalidInputException {
+        ChatUser manager = findUser(client);
+        if (!isOfRole(manager, Role.SHIFT_MANAGER)) {
+            throw new InvalidInputException("Only a shift manager can see open chats");
+        }
+        StringBuilder sb = new StringBuilder();
+        int managerBranch = manager.getEmployee().getBranchId();
+        for (ChatSession session : sessions.values()) {
+            if (hasMemberFromBranch(session, managerBranch)) {
+                sb.append(session.getChatId());
+                for (ChatUser participant : session.getParticipants()) {
+                    sb.append(",");
+                    sb.append(participant.getEmployee().getFullName());
+                }
+                sb.append(";");
+            }
+        }
+        return sb.toString();
+    }
+
+    /** CHAT_JOIN|chatId: a shift manager joins an open chat in their branch. Returns host|port. */
+    public synchronized String joinChat(ClientHandler client, int chatId) throws InvalidInputException {
+        ChatUser manager = findUser(client);
+        if (!isOfRole(manager, Role.SHIFT_MANAGER)) {
+            throw new InvalidInputException("Only a shift manager can join a chat");
+        }
+        manager.getState().checkCanStartChat();
+        ChatSession session = sessions.get(chatId);
+        if (session == null) {
+            throw new InvalidInputException("There is no open chat with id " + chatId);
+        }
+        if (!hasMemberFromBranch(session, manager.getEmployee().getBranchId())) {
+            throw new InvalidInputException("You can only join chats with someone from your branch");
+        }
+        removeWaiting(manager);
+        session.addParticipant(manager);
+        manager.setState(new InChatState());
+        manager.setSession(session);
+        ChatUser host = session.getHost();
+        return host.getHost() + "|" + host.getPort();
+    }
+
+    /** True if someone in the session belongs to this branch. Call only inside the lock. */
+    private boolean hasMemberFromBranch(ChatSession session, int branchId) {
+        for (ChatUser participant : session.getParticipants()) {
+            if (participant.getEmployee().getBranchId() == branchId) {return true;}
+        }
+        return false;
+    }
+
+    /** True if the user has this role. */
+    private boolean isOfRole(ChatUser user, Role role) {
+        return user.getEmployee().getRole() == role;
     }
 
     /** The logged-in user behind this connection. Call only inside the lock. */

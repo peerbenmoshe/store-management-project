@@ -92,6 +92,22 @@ public class ChatMediatorTest {
         check("branch 6 queue size", "" + mediator.getQueueSize(6), "1");
         check("Dana call backs offline employee", callback(danaHandler, 999), "ERROR: That employee is not online right now");
         check("Dana call backs herself", callback(danaHandler, danaHandler.getEmployee().getEmployeeNumber()), "ERROR: You cannot call yourself back");
+
+        System.out.println("\n=== 9. Join chat as manager ===");
+        check("Dana requests branch 2", request(danaHandler, 2), "CONNECTED|4|localhost|9201|Avi Avivi|2");
+        Employee yossi = new Employee("1007", "Yossi Yosif", "0546666667", "18", 2, 202, Role.SHIFT_MANAGER);
+        ClientHandler yossiHandler = login(yossi, 9202);
+        check("Yossi lists chats", listChats(yossiHandler), "4,Avi Avivi,Dana Danini;");
+        check("Avi lists chats", listChats(aviHandler), "ERROR: Only a shift manager can see open chats");
+        check("Yossi joins chat 99", joinChat(yossiHandler, 99), "ERROR: There is no open chat with id 99");
+        check("Yossi joins chat 3", joinChat(yossiHandler, 3), "ERROR: You can only join chats with someone from your branch");
+        check("Yossi joins chat 4", joinChat(yossiHandler, 4), "localhost|9201");
+        check("Yossi state", mediator.getStateName(yossiHandler.getEmployee().getEmployeeNumber()), "IN_CHAT");
+        check("Yossi joins chat 4", joinChat(yossiHandler, 4), "ERROR: You are already in a chat.");
+        check("Dana leaves chat 4", leave(danaHandler, 4), "left");
+        check("Dana state", mediator.getStateName(danaHandler.getEmployee().getEmployeeNumber()), "FREE");
+        check("Yossi state", mediator.getStateName(yossiHandler.getEmployee().getEmployeeNumber()), "IN_CHAT");
+        check("Avi state", mediator.getStateName(aviHandler.getEmployee().getEmployeeNumber()), "IN_CHAT");
     }
 
     /** A fake connection that belongs to this employee. */
@@ -123,6 +139,7 @@ public class ChatMediatorTest {
         }
     }
 
+    /** CHAT_LEAVE; returns the reply, or "ERROR: " + the message. */
     private static String leave(ClientHandler h, int chatId) {
         try {
             return mediator.leaveChat(h, chatId);
@@ -132,6 +149,7 @@ public class ChatMediatorTest {
         }
     }
 
+    /** CHAT_CALLBACK; returns the reply, or "ERROR: " + the message. */
     private static String callback(ClientHandler h, int employeeNumber) {
         try {
             return mediator.callbackChat(h, employeeNumber);
@@ -141,6 +159,27 @@ public class ChatMediatorTest {
         }
     }
 
+    /** CHAT_LIST; returns the reply, or "ERROR: " + the message. */
+    private static String listChats(ClientHandler h) {
+        try {
+            return mediator.listChats(h);
+        }
+        catch (InvalidInputException e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    /** CHAT_JOIN; returns the reply, or "ERROR: " + the message. */
+    private static String joinChat(ClientHandler h, int chatId) {
+        try {
+            return mediator.joinChat(h, chatId);
+        }
+        catch (InvalidInputException e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    /** Prints OK if actual equals expected, otherwise FAIL with both values. */
     private static void check(String what, String actual, String expected) {
         if (actual.equals(expected)) {
             System.out.println("OK   " + what + ": " + actual);
