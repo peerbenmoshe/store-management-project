@@ -24,8 +24,9 @@ import store.part_1_server.Persistable;
  * because many client threads call this service at the same time.
  * <p>
  * Every change is written to data/customers.txt at once (lecture 04), one line per
- * customer: id,fullName,phone,type. This class never sends network messages, so it
- * never holds its lock while sending (Part 5's CustomerModule sends PUSH|CUSTOMER).
+ * customer: id,fullName,phone,type. This class does not send network messages while
+ * holding its lock: CustomerModule pushes after add/update return, and an upgrade in
+ * recordPurchase is pushed from a separate thread (see pushLater).
  * <p>
  * Owner: TeamMember#5. Public methods are fixed by the Team API.
  */
@@ -133,7 +134,24 @@ public class CustomerService implements Persistable {
             save();
             Logger.getInstance().log(LogType.CUSTOMER, "Customer " + c.getId()
                     + " moved from NEW to RETURNING after a purchase");
+            pushLater(upgraded);
         }
+    }
+
+    /**
+     * Sends PUSH|CUSTOMER from a new thread (anonymous Runnable, lecture 09).
+     * recordPurchase runs while we hold our lock, and InventoryService may hold its own
+     * lock too; the rule is never to send network messages while holding a lock. The new
+     * thread holds no lock, so it sends safely while this method returns at once.
+     *
+     * @param c the customer as it is now
+     */
+    private void pushLater(final Customer c) {
+        new Thread(new Runnable() {
+            public void run() {
+                CustomerModule.pushCustomer(c);
+            }
+        }).start();
     }
 
     /**
