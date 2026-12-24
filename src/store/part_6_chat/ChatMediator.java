@@ -2,12 +2,16 @@ package store.part_6_chat;
 
 import java.util.HashMap;
 import java.util.LinkedList;
+import java.util.Scanner;
 import java.util.Vector;
 
+import store.common.ChatMessage;
 import store.common.Employee;
 import store.common.InvalidInputException;
+import store.common.LogType;
 import store.common.Role;
 import store.part_1_server.ClientHandler;
+import store.part_5_customers.Logger;
 
 /**
  * Mediator: decides who chats with whom and hands out addresses; the text goes client to client.
@@ -88,6 +92,7 @@ public class ChatMediator {
             notifyNextWaiting(participant, out);
         }
         sessions.remove(session.getChatId());
+        Logger.getInstance().log(LogType.CHAT, "Chat " + session.getChatId() + " ended");
     }
 
     /** CHAT_READY|port: stores where the client listens, makes the user FREE and checks the queue. */
@@ -171,6 +176,40 @@ public class ChatMediator {
         return reply;
     }
 
+    /**
+     * CHAT_SAVE|chatId|time,fromName,text;... : a participant saves the chat before leaving it.
+     * The lock is held only for the check; parsing and the file write happen outside it.
+     */
+    public String saveChat(ClientHandler client, int chatId, String records) throws InvalidInputException {
+        synchronized (this) {
+            ChatUser user = findUser(client);
+            if (user.getSession() == null || user.getSession().getChatId() != chatId) {
+                throw new InvalidInputException("You can only save a chat you are in");
+            }
+        }
+        Vector<ChatMessage> messages = parseMessages(records);
+        if (messages.isEmpty()) {
+            throw new InvalidInputException("There are no messages to save");
+        }
+        Logger.getInstance().saveChat("" + chatId, messages);
+        return "saved";
+    }
+
+    /** Turns time,fromName,text;... into messages. */
+    private Vector<ChatMessage> parseMessages(String records) throws InvalidInputException {
+        Vector<ChatMessage> messages = new Vector<ChatMessage>();
+        if (records == null || records.isEmpty()) {return messages;}
+        try {
+            for (String record : records.split(";")) {
+                messages.add(new ChatMessage(new Scanner(record)));
+            }
+        }
+        catch (RuntimeException e) {
+            throw new InvalidInputException("The chat could not be saved: a message has a bad format");
+        }
+        return messages;
+    }
+
     /** CHAT_LIST: open chats with someone from the manager's branch, as chatId,name1,name2;... */
     public synchronized String listChats(ClientHandler client) throws InvalidInputException {
         ChatUser manager = findUser(client);
@@ -210,6 +249,7 @@ public class ChatMediator {
         session.addParticipant(manager);
         manager.setState(new InChatState());
         manager.setSession(session);
+        Logger.getInstance().log(LogType.CHAT, manager.getEmployee().getFullName() + " (branch " + manager.getEmployee().getBranchId() + ") joined chat " + session.getChatId());
         ChatUser host = session.getHost();
         return host.getHost() + "|" + host.getPort();
     }
@@ -259,6 +299,8 @@ public class ChatMediator {
     private String startChat(ChatUser requester, ChatUser picked, Vector<OutgoingMessage> out) {
         ChatSession session = new ChatSession(nextChatId++, picked, requester);
         sessions.put(session.getChatId(), session);
+        Logger.getInstance().log(LogType.CHAT, "Chat " + session.getChatId() + " started: " + requester.getEmployee().getFullName() + " (branch " + requester.getEmployee().getBranchId() 
+                + ") with " + picked.getEmployee().getFullName() + " (branch " + picked.getEmployee().getBranchId() + ")");
         requester.setState(new InChatState());
         requester.setSession(session);
         picked.setState(new InChatState());

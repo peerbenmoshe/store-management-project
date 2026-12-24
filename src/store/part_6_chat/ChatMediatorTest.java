@@ -108,6 +108,12 @@ public class ChatMediatorTest {
         check("Dana state", mediator.getStateName(danaHandler.getEmployee().getEmployeeNumber()), "FREE");
         check("Yossi state", mediator.getStateName(yossiHandler.getEmployee().getEmployeeNumber()), "IN_CHAT");
         check("Avi state", mediator.getStateName(aviHandler.getEmployee().getEmployeeNumber()), "IN_CHAT");
+
+        System.out.println("\n=== 10. Save chat ===");
+        check("Avi saves chat 4", save(aviHandler, 4, "2026-12-24T10:05,Avi Avivi,hi;2026-12-24T10:06,Yossi Yosif,hello" ), "saved");
+        check("Dana saves chat 4", save(danaHandler, 4,  "2026-12-24T10:05,Avi Avivi,hi;2026-12-24T10:06,Yossi Yosif,hello"), "ERROR: You can only save a chat you are in");
+        check("Avi saves empty chat 4", save(aviHandler, 4, ""), "ERROR: There are no messages to save");
+        check("Avi saves bad record", save(aviHandler, 4, "yesterday,Avi,hi"), "ERROR: The chat could not be saved: a message has a bad format");
     }
 
     /** A fake connection that belongs to this employee. */
@@ -173,6 +179,16 @@ public class ChatMediatorTest {
     private static String joinChat(ClientHandler h, int chatId) {
         try {
             return mediator.joinChat(h, chatId);
+        }
+        catch (InvalidInputException e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    /** CHAT_SAVE; returns the reply, or "ERROR: " + the message. */
+    private static String save(ClientHandler h, int chatId, String records) {
+        try {
+            return mediator.saveChat(h, chatId, records);
         }
         catch (InvalidInputException e) {
             return "ERROR: " + e.getMessage();
