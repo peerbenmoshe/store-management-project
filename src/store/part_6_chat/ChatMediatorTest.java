@@ -68,6 +68,7 @@ public class ChatMediatorTest {
         ClientHandler hanaHandler = login(hana, 9103);
         check("Hana asks branch 6", request(hanaHandler, 6), "QUEUED");
         Employee ido = new Employee("1006", "Ido Idoni", "0545555556", "17", 6, 601, Role.SELLER);
+        ClientHandler idoHandler = login(ido, 9601);
         login(ido, 9601);
         System.out.println("     (above: Ido gets CALLBACK about Hana, Hana gets INFO)");
         check("branch 6 queue size", "" + mediator.getQueueSize(6), "0");
@@ -82,6 +83,15 @@ public class ChatMediatorTest {
         check("Dana leaves chat again", leave(danaHandler, 1), "left");
         mediator.userOffline(bon);
         check("Free User state", mediator.getStateName(freeHandler.getEmployee().getEmployeeNumber()), "FREE");
+
+        System.out.println("\n=== 8. Callback chat ===");
+        check("Hana call backs Ido", callback(hanaHandler, idoHandler.getEmployee().getEmployeeNumber()), "CONNECTED|3|localhost|9601|Ido Idoni|6");
+        check("Hana state", mediator.getStateName(hanaHandler.getEmployee().getEmployeeNumber()), "IN_CHAT");
+        check("Ido state", mediator.getStateName(idoHandler.getEmployee().getEmployeeNumber()), "IN_CHAT");
+        check("Free User call backs Ido", callback(freeHandler, idoHandler.getEmployee().getEmployeeNumber()), "QUEUED");
+        check("branch 6 queue size", "" + mediator.getQueueSize(6), "1");
+        check("Dana call backs offline employee", callback(danaHandler, 999), "ERROR: That employee is not online right now");
+        check("Dana call backs herself", callback(danaHandler, danaHandler.getEmployee().getEmployeeNumber()), "ERROR: You cannot call yourself back");
     }
 
     /** A fake connection that belongs to this employee. */
@@ -116,6 +126,15 @@ public class ChatMediatorTest {
     private static String leave(ClientHandler h, int chatId) {
         try {
             return mediator.leaveChat(h, chatId);
+        }
+        catch (InvalidInputException e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    private static String callback(ClientHandler h, int employeeNumber) {
+        try {
+            return mediator.callbackChat(h, employeeNumber);
         }
         catch (InvalidInputException e) {
             return "ERROR: " + e.getMessage();

@@ -134,54 +134,87 @@ public class ChatMediator {
 
     /** CHAT_REQUEST|branch: pairs the requester with a free employee there. Returns CONNECTED|... or QUEUED. */
     public String requestChat(ClientHandler client, int targetBranch) throws InvalidInputException {
-        ChatUser requester = null;
-        ChatUser picked = null;
-        ChatSession session = null;
-        String pushString = null;
-        String replyString = null;
-        String infoString = null;
-
+        Vector<OutgoingMessage> out = new Vector<OutgoingMessage>();
+        String reply;
         synchronized (this) {
-            Employee employee = client.getEmployee();
-            if (employee == null) throw new InvalidInputException("Please log in first.");
-            requester = users.get(employee.getEmployeeNumber());
-            if (requester == null) throw new InvalidInputException("Please log in first.");
-            ChatState requesterState = requester.getState();
-            requesterState.checkCanStartChat();
-            ChatRequest existingRequest = waitingByUser.get(requester.getEmployee().getEmployeeNumber());
-            if (existingRequest != null) {
-                int existingBranchRequest = existingRequest.getTargetBranch();
-                if (existingBranchRequest == targetBranch) {
-                    throw new InvalidInputException("You are already waiting for a chat with branch " + existingRequest.getTargetBranch());
-                }
-                removeWaiting(requester);
-            }
-            picked = findFreeUser(targetBranch, requester);
-            if (picked == null) {
-                addWaiting(requester, targetBranch);
-                return "QUEUED";
-            }
-            session = new ChatSession(nextChatId++, picked, requester);
-            sessions.put(session.getChatId(), session);
-            requester.setState(new InChatState());
-            requester.setSession(session);
-            picked.setState(new InChatState());
-            picked.setSession(session);
-            ChatRequest removedRequest = removeWaiting(picked);
-            if (removedRequest != null) {
-                infoString = "PUSH|INFO|Your waiting request for branch " + removedRequest.getTargetBranch() + " was cancelled.";
-            }
-
-            pushString = "PUSH|CHAT_START|" + session.getChatId() + "|" + requester.getEmployee().getFullName() + "|" + requester.getEmployee().getBranchId();
-            replyString = "CONNECTED|" + session.getChatId() + "|" + picked.getHost() + "|" + picked.getPort() + "|" + picked.getEmployee().getFullName() + "|" + picked.getEmployee().getBranchId();
+            ChatUser requester = findUser(client);
+            requester.getState().checkCanStartChat();
+            reply = requestInLock(requester, targetBranch, out);
         }
+        sendAll(out);
+        return reply;
+    }
 
-        // send only after the lock is released
-        if (infoString != null) {
-            picked.getHandler().send(infoString);
+    /** CHAT_CALLBACK|employeeNumber (D9): connects to that person if free, else requests their branch. */
+    public String callbackChat(ClientHandler client, int employeeNumber) throws InvalidInputException {
+        Vector<OutgoingMessage> out = new Vector<OutgoingMessage>();
+        String reply = null;
+        synchronized (this) {
+            ChatUser requester = findUser(client);
+            requester.getState().checkCanStartChat();
+            ChatUser target = users.get(employeeNumber);
+            if (target == null) {
+                throw new InvalidInputException("That employee is not online right now");
+            }
+            if (target == requester) {
+                throw new InvalidInputException("You cannot call yourself back");
+            }
+            if (target.getState().canBePicked()) {
+                reply = startChat(requester, target, out);
+            }
+            else {
+                reply = requestInLock(requester, target.getEmployee().getBranchId(), out);
+            }
         }
-        picked.getHandler().send(pushString);
-        return replyString;
+        sendAll(out);
+        return reply;
+    }
+
+    /** The logged-in user behind this connection. Call only inside the lock. */
+    private ChatUser findUser(ClientHandler client) throws InvalidInputException {
+        Employee employee = client.getEmployee();
+        if (employee == null) throw new InvalidInputException("Please log in first.");
+        ChatUser user = users.get(employee.getEmployeeNumber());
+        if (user == null) throw new InvalidInputException("Please log in first.");
+        return user;
+    }
+
+    /** D8 + matching + queue for one request. Returns CONNECTED|... or QUEUED. Call only inside the lock. */
+    private String requestInLock(ChatUser requester, int targetBranch, Vector<OutgoingMessage> out)
+            throws InvalidInputException {
+        ChatRequest existingRequest = waitingByUser.get(requester.getEmployee().getEmployeeNumber());
+        if (existingRequest != null) {
+            int existingBranchRequest = existingRequest.getTargetBranch();
+            if (existingBranchRequest == targetBranch) {
+                throw new InvalidInputException("You are already waiting for a chat with branch " + existingRequest.getTargetBranch());
+            }
+            removeWaiting(requester);
+        }
+        ChatUser picked = findFreeUser(targetBranch, requester);
+        if (picked == null) {
+            addWaiting(requester, targetBranch);
+            return "QUEUED";
+        }
+        return startChat(requester, picked, out);
+    }
+
+    /** Opens a session (picked is the host), marks both IN_CHAT, queues the pushes. Returns CONNECTED|... Call only inside the lock. */
+    private String startChat(ChatUser requester, ChatUser picked, Vector<OutgoingMessage> out) {
+        ChatSession session = new ChatSession(nextChatId++, picked, requester);
+        sessions.put(session.getChatId(), session);
+        requester.setState(new InChatState());
+        requester.setSession(session);
+        picked.setState(new InChatState());
+        picked.setSession(session);
+        ChatRequest removedRequest = removeWaiting(picked);
+        if (removedRequest != null) {
+            out.add(new OutgoingMessage(picked.getHandler(),
+                    "PUSH|INFO|Your waiting request for branch " + removedRequest.getTargetBranch() + " was cancelled."));
+        }
+        out.add(new OutgoingMessage(picked.getHandler(), "PUSH|CHAT_START|" + session.getChatId() + "|"
+                + requester.getEmployee().getFullName() + "|" + requester.getEmployee().getBranchId()));
+        return "CONNECTED|" + session.getChatId() + "|" + picked.getHost() + "|" + picked.getPort() + "|"
+                + picked.getEmployee().getFullName() + "|" + picked.getEmployee().getBranchId();
     }
 
     /** Puts the user at the end of the branch's queue. Call only inside the lock. */
