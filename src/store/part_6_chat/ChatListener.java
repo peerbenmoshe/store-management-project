@@ -3,17 +3,16 @@ package store.part_6_chat;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.Vector;
 
 /** The client's own chat ServerSocket: waits for other clients to connect directly. Runs on its own thread. */
 public class ChatListener implements Runnable {
     private final ServerSocket serverSocket;
-    private final Vector<PeerConnection> connections;
+    private final ChatRoom room;
 
     /** Opens the port now, so a port that is taken fails here and not inside the thread. */
-    public ChatListener(int port, Vector<PeerConnection> connections) throws IOException {
+    public ChatListener(int port, ChatRoom room) throws IOException {
         this.serverSocket = new ServerSocket(port);
-        this.connections = connections;
+        this.room = room;
     }
 
     /** Accepts connections until close() is called. */
@@ -22,9 +21,8 @@ public class ChatListener implements Runnable {
             Socket s;
             while (true) {
                 s = serverSocket.accept();
-                PeerConnection pC = new PeerConnection(s);
-                connections.add(pC);
-                System.out.println("Someone connected");
+                PeerConnection pC = new PeerConnection(s, room);
+                room.addConnection(pC);
                 Thread t = new Thread(pC);
                 t.start();
             }

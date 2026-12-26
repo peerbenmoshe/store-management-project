@@ -11,9 +11,11 @@ public class PeerConnection implements Runnable {
     private final Socket socket;
     private final BufferedReader in;
     private final PrintStream out;
+    private final ChatRoom room;
 
-    public PeerConnection(Socket socket) throws IOException {
+    public PeerConnection(Socket socket, ChatRoom room) throws IOException {
         this.socket = socket;
+        this.room = room;
         this.in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         this.out = new PrintStream(socket.getOutputStream(), true);
     }
@@ -23,21 +25,20 @@ public class PeerConnection implements Runnable {
         out.println(line);
     }
 
-    /** Reads lines until the other side closes the connection. */
+    /** Reads lines until the other side closes the connection, and hands each one to the room. */
     public void run() {
         try {
             String line = in.readLine();
             while (line != null) {
-                System.out.println("<< " + line);
+                room.onLine(this, line);
                 line = in.readLine();
             }
         }
         catch (IOException e) {
-            System.out.println("Connection broke");
-            close();
+            // the connection broke: handled below like a normal close
         }
-        System.out.println("The other side left the chat");
         close();
+        room.onDisconnect(this);
     }
 
     /** Closes the connection; the reading thread's readLine then ends. */
