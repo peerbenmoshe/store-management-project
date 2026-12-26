@@ -20,8 +20,7 @@ public class ChatListener implements Runnable {
             while (true) {
                 s = serverSocket.accept();
                 PeerConnection pC = new PeerConnection(s, null);
-                Thread t = new Thread(pC);
-                t.start();
+                ChatClient.startDaemon(pC);
             }
         }
         catch (IOException e) {

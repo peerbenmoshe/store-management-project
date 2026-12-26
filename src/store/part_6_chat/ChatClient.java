@@ -17,7 +17,7 @@ public class ChatClient {
     private static ChatClient instance;
 
     private Employee me;
-    private ChatListener listener;
+    private boolean started;
     private ChatRoom room;   // the current chat, or null
     private final Vector<String[]> callbacks = new Vector<String[]>();   // each {number, name, branch}
     private int waitingBranch;   // the branch my waiting request is for; 0 = none (may be out of date)
@@ -30,18 +30,32 @@ public class ChatClient {
     }
 
     /**
-     * Right after login: opens my chat port, listens for chat pushes, and tells the server
-     * where I listen. Proposed Team API addition: Part 1's client calls it after a login.
+     * Starts the chat the first time it is called (ChatMenu.isAllowed calls it after login).
+     * The lock only guards the flag: start() waits for the server, and a push may need this lock meanwhile.
      */
-    public void start() throws StoreException {
+    public void startOnce() {
+        synchronized (this) {
+            if (started) return;
+            started = true;
+        }
+        try {
+            start();
+        } catch (StoreException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+
+    /** Opens my chat port, listens for chat pushes, and tells the server where I listen. */
+    private void start() throws StoreException {
         me = ClientMain.getCurrentUser();
         int port = 9000 + me.getEmployeeNumber();
+        ChatListener listener;
         try {
             listener = new ChatListener(port);
         } catch (IOException e) {
             throw new StoreException("The chat could not start: port " + port + " is already in use.");
         }
-        new Thread(listener).start();
+        startDaemon(listener);
 
         // listeners first: CHAT_READY itself may trigger a push (a waiting callback)
         ClientConnection.getInstance().addPushListener("CHAT_START", new PushListener() {
@@ -55,22 +69,6 @@ public class ChatClient {
             }
         });
         ClientConnection.getInstance().request("CHAT_READY|" + port);
-    }
-
-    /** On exit: leave any chat and close my chat port. */
-    public void stop() {
-        ChatRoom r;
-        synchronized (this) {
-            r = room;
-            room = null;
-        }
-        if (r != null && !r.isEnded()) {
-            r.leave();
-            sendLeave(r.getChatId());
-        }
-        if (listener != null) {
-            listener.close();
-        }
     }
 
     /**
@@ -224,7 +222,7 @@ public class ChatClient {
             Socket s = new Socket(host, port);
             PeerConnection p = new PeerConnection(s, r);
             r.addConnection(p);
-            new Thread(p).start();
+            startDaemon(p);
             p.send("HELLO|" + chatId + "|" + me.getFullName() + "|" + me.getBranchId());
         } catch (IOException e) {
             System.out.println("Could not connect to the chat.");
@@ -244,6 +242,13 @@ public class ChatClient {
         synchronized (this) {
             if (room == r) room = null;
         }
+    }
+
+    /** Daemon threads do not keep the program alive, so exiting the client needs no chat clean-up. */
+    static void startDaemon(Runnable r) {
+        Thread t = new Thread(r);
+        t.setDaemon(true);
+        t.start();
     }
 
     /** CHAT_LEAVE|chatId. An error only means the server already freed me (D10), so it is ignored. */

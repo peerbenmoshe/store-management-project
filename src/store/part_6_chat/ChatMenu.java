@@ -11,8 +11,15 @@ public class ChatMenu implements MenuSection {
 
     public String getTitle() { return "Chat"; }
 
-    /** Every logged-in employee may chat. */
-    public boolean isAllowed(Role role, boolean admin) { return true; }
+    /**
+     * Hidden before login. After login it also starts the chat once: drawing the main menu is
+     * the first client step after a login that reaches this part without a Team API change.
+     */
+    public boolean isAllowed(Role role, boolean admin) {
+        if (role == null) return false;
+        ChatClient.getInstance().startOnce();
+        return true;
+    }
 
     public void run(Scanner in) {
         ChatClient chat = ChatClient.getInstance();
