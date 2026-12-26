@@ -49,6 +49,7 @@ public class Logger {
                 writerLoop();
             }
         });
+        writer.setDaemon(true);   // a daemon thread does not keep the program running after main ends
         writer.start();
     }
 
