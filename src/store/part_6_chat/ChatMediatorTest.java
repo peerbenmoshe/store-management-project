@@ -23,7 +23,7 @@ public class ChatMediatorTest {
         mediator.userOffline(dana);
         mediator.chatReady(danaHandler, 9101);
         check("CHAT_READY after logout does not bring her back", mediator.getStateName(101), "NONE");
-        mediator.chatReady(new ClientHandler(), 9101);
+        mediator.chatReady(new ClientHandler(null), 9101);
         System.out.println("OK   CHAT_READY with no employee did not crash");
 
         System.out.println("\n=== 2. Matching: Dana (branch 1) asks branch 2 ===");
@@ -118,7 +118,16 @@ public class ChatMediatorTest {
 
     /** A fake connection that belongs to this employee. */
     private static ClientHandler handlerFor(Employee e) {
-        ClientHandler h = new ClientHandler();
+        ClientHandler h = new ClientHandler(null) {
+            // no socket in this test: print what would be sent, and use a fixed host
+            public synchronized void send(String line) {
+                System.out.println("[to " + getEmployee().getFullName() + "] " + line);
+            }
+
+            public String getRemoteHost() {
+                return "localhost";
+            }
+        };
         h.setEmployee(e);
         return h;
     }

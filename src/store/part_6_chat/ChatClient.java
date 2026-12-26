@@ -6,6 +6,7 @@ import java.util.Scanner;
 import java.util.Vector;
 
 import store.common.Employee;
+import store.common.Protocol;
 import store.common.Role;
 import store.common.StoreException;
 import store.part_1_client.ClientConnection;
@@ -58,17 +59,17 @@ public class ChatClient {
         startDaemon(listener);
 
         // listeners first: CHAT_READY itself may trigger a push (a waiting callback)
-        ClientConnection.getInstance().addPushListener("CHAT_START", new PushListener() {
+        ClientConnection.getInstance().addPushListener(Protocol.PUSH_CHAT_START, new PushListener() {
             public void onPush(String[] fields) {
                 onChatStart(fields);
             }
         });
-        ClientConnection.getInstance().addPushListener("CALLBACK", new PushListener() {
+        ClientConnection.getInstance().addPushListener(Protocol.PUSH_CALLBACK, new PushListener() {
             public void onPush(String[] fields) {
                 onCallback(fields);
             }
         });
-        ClientConnection.getInstance().request("CHAT_READY|" + port);
+        ClientConnection.getInstance().request(Protocol.CMD_CHAT_READY + "|" + port);
     }
 
     /**
@@ -108,7 +109,7 @@ public class ChatClient {
             String answer = in.nextLine().trim();
             if (!answer.equals("y")) {return;}
         }
-        sendRequest("CHAT_REQUEST|" + branch, branch, in);
+        sendRequest(Protocol.CMD_CHAT_REQUEST + "|" + branch, branch, in);
     }
 
     /** Sends CHAT_REQUEST or CHAT_CALLBACK (same replies): CONNECTED means connect and chat, QUEUED means wait. */
@@ -152,14 +153,14 @@ public class ChatClient {
     /** Menu: CHAT_CALLBACK|number for one of the callbacks. If they are busy now, I wait for their branch (D9). */
     public void callBack(String[] callback, Scanner in) {
         callbacks.remove(callback);
-        sendRequest("CHAT_CALLBACK|" + callback[0], Integer.parseInt(callback[2]), in);
+        sendRequest(Protocol.CMD_CHAT_CALLBACK + "|" + callback[0], Integer.parseInt(callback[2]), in);
     }
 
     /** Menu (shift manager): CHAT_LIST, printed as "Chat 3: Avi, Dana". */
     public void listChats() {
         String reply;
         try {
-            reply = ClientConnection.getInstance().request("CHAT_LIST");
+            reply = ClientConnection.getInstance().request(Protocol.CMD_CHAT_LIST);
         }
         catch (StoreException e) {
             System.out.println("ERROR: " + e.getMessage());
@@ -187,7 +188,7 @@ public class ChatClient {
     public void joinChat(int chatId, Scanner in) {
         String reply;
         try {
-            reply = ClientConnection.getInstance().request("CHAT_JOIN|" + chatId);
+            reply = ClientConnection.getInstance().request(Protocol.CMD_CHAT_JOIN + "|" + chatId);
         }
         catch (StoreException e) {
             System.out.println(e.getMessage());
@@ -254,7 +255,7 @@ public class ChatClient {
     /** CHAT_LEAVE|chatId. An error only means the server already freed me (D10), so it is ignored. */
     private void sendLeave(int chatId) {
         try {
-            ClientConnection.getInstance().request("CHAT_LEAVE|" + chatId);
+            ClientConnection.getInstance().request(Protocol.CMD_CHAT_LEAVE + "|" + chatId);
         } catch (StoreException e) {
             // already free
         }

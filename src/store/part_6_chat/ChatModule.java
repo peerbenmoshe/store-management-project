@@ -17,7 +17,7 @@ public class ChatModule {
         RequestRouter router = RequestRouter.getInstance();
 
         // CHAT_READY|port
-        router.register(Protocol.CHAT_READY, new CommandHandler() {
+        router.register(Protocol.CMD_CHAT_READY, new CommandHandler() {
             public String handle(ClientHandler client, String[] fields) throws StoreException {
                 Permissions.requireLogin(client);
                 int port = readInt(fields, 1, "port");
@@ -27,7 +27,7 @@ public class ChatModule {
         });
 
         // CHAT_REQUEST|targetBranchId
-        router.register(Protocol.CHAT_REQUEST, new CommandHandler() {
+        router.register(Protocol.CMD_CHAT_REQUEST, new CommandHandler() {
             public String handle(ClientHandler client, String[] fields) throws StoreException {
                 Permissions.requireLogin(client);
                 int branchId = readInt(fields, 1, "branch number");
@@ -36,7 +36,7 @@ public class ChatModule {
         });
 
         // CHAT_LEAVE|chatId
-        router.register(Protocol.CHAT_LEAVE, new CommandHandler() {
+        router.register(Protocol.CMD_CHAT_LEAVE, new CommandHandler() {
             public String handle(ClientHandler client, String[] fields) throws StoreException {
                 Permissions.requireLogin(client);
                 int chatId = readInt(fields, 1, "chat number");
@@ -45,7 +45,7 @@ public class ChatModule {
         });
 
         // CHAT_LIST
-        router.register(Protocol.CHAT_LIST, new CommandHandler() {
+        router.register(Protocol.CMD_CHAT_LIST, new CommandHandler() {
             public String handle(ClientHandler client, String[] fields) throws StoreException {
                 Permissions.requireRole(client, Role.SHIFT_MANAGER);
                 return ChatMediator.getInstance().listChats(client);
@@ -53,7 +53,7 @@ public class ChatModule {
         });
 
         // CHAT_JOIN|chatId
-        router.register(Protocol.CHAT_JOIN, new CommandHandler() {
+        router.register(Protocol.CMD_CHAT_JOIN, new CommandHandler() {
             public String handle(ClientHandler client, String[] fields) throws StoreException {
                 Permissions.requireRole(client, Role.SHIFT_MANAGER);
                 int chatId = readInt(fields, 1, "chat number");
@@ -62,7 +62,7 @@ public class ChatModule {
         });
 
         // CHAT_CALLBACK|employeeNumber
-        router.register(Protocol.CHAT_CALLBACK, new CommandHandler() {
+        router.register(Protocol.CMD_CHAT_CALLBACK, new CommandHandler() {
             public String handle(ClientHandler client, String[] fields) throws StoreException {
                 Permissions.requireLogin(client);
                 int employeeNumber = readInt(fields, 1, "employee number");
@@ -71,7 +71,7 @@ public class ChatModule {
         });
 
         // CHAT_SAVE|chatId|time,fromName,text;...
-        router.register(Protocol.CHAT_SAVE, new CommandHandler() {
+        router.register(Protocol.CMD_CHAT_SAVE, new CommandHandler() {
             public String handle(ClientHandler client, String[] fields) throws StoreException {
                 Permissions.requireLogin(client);
                 int chatId = readInt(fields, 1, "chatId");

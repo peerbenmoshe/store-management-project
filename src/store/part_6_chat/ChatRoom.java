@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Vector;
 
 import store.common.ChatMessage;
+import store.common.Protocol;
 
 /**
  * Client-side mediator for one chat. Connections never talk to each other: every line goes
@@ -146,7 +147,7 @@ public class ChatRoom {
     /** CHAT_SAVE|chatId|time,fromName,text;... built from the history. */
     public synchronized String getSaveLine() {
         StringBuilder sb = new StringBuilder();
-        sb.append("CHAT_SAVE|").append(chatId).append("|");
+        sb.append(Protocol.CMD_CHAT_SAVE + "|").append(chatId).append("|");
         for (ChatMessage message : history) {
             sb.append(message.toLine()).append(";");
         }
