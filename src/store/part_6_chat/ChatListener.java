@@ -7,12 +7,10 @@ import java.net.Socket;
 /** The client's own chat ServerSocket: waits for other clients to connect directly. Runs on its own thread. */
 public class ChatListener implements Runnable {
     private final ServerSocket serverSocket;
-    private final ChatRoom room;
 
     /** Opens the port now, so a port that is taken fails here and not inside the thread. */
-    public ChatListener(int port, ChatRoom room) throws IOException {
+    public ChatListener(int port) throws IOException {
         this.serverSocket = new ServerSocket(port);
-        this.room = room;
     }
 
     /** Accepts connections until close() is called. */
@@ -21,8 +19,7 @@ public class ChatListener implements Runnable {
             Socket s;
             while (true) {
                 s = serverSocket.accept();
-                PeerConnection pC = new PeerConnection(s, room);
-                room.addConnection(pC);
+                PeerConnection pC = new PeerConnection(s, null);
                 Thread t = new Thread(pC);
                 t.start();
             }

@@ -11,8 +11,9 @@ public class PeerConnection implements Runnable {
     private final Socket socket;
     private final BufferedReader in;
     private final PrintStream out;
-    private final ChatRoom room;
+    private ChatRoom room;   // null for a connection I accepted, until its HELLO says which chat
 
+    /** room is null when the listener accepted the connection: the HELLO line picks the room. */
     public PeerConnection(Socket socket, ChatRoom room) throws IOException {
         this.socket = socket;
         this.room = room;
@@ -29,6 +30,14 @@ public class PeerConnection implements Runnable {
     public void run() {
         try {
             String line = in.readLine();
+            if (room == null) {
+                room = findRoom(line);
+                if (room == null) {
+                    close();
+                    return;
+                }
+                room.addConnection(this);
+            }
             while (line != null) {
                 room.onLine(this, line);
                 line = in.readLine();
@@ -38,7 +47,23 @@ public class PeerConnection implements Runnable {
             // the connection broke: handled below like a normal close
         }
         close();
-        room.onDisconnect(this);
+        if (room != null) {
+            room.onDisconnect(this);
+        }
+    }
+
+    /** The first line of an accepted connection must be HELLO|chatId|name|branchId. Returns its room, or null. */
+    private ChatRoom findRoom(String hello) {
+        if (hello == null || !hello.startsWith("HELLO|")) {return null;}
+        else {
+            try {
+                int chatId = Integer.parseInt(hello.split("\\|")[1]);
+                return ChatClient.getInstance().hostRoomFor(chatId);
+            }
+            catch (NumberFormatException e) {
+                return null;
+            }
+        }
     }
 
     /** Closes the connection; the reading thread's readLine then ends. */

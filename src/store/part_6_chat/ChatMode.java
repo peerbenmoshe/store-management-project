@@ -7,10 +7,11 @@ public class ChatMode {
 
     /**
      * Runs on the main thread. Returns when the user typed /exit or the chat ended.
-     * The caller then sends CHAT_LEAVE (step 4).
+     * The caller then sends CHAT_LEAVE.
      */
     public static void run(ChatRoom room, Scanner in) {
         System.out.println("You are in the chat. Type a message and press Enter. /save saves the chat, /exit leaves.");
+        room.enter();
         while (true) {
             System.out.print(">> ");
             String line = in.nextLine();

@@ -17,6 +17,7 @@ public class ChatRoom {
     private final Vector<ChatMessage> history = new Vector<ChatMessage>();
     private boolean leaving;   // I left: my own connections closing is not news
     private boolean ended;     // the chat is over; chat mode returns at the next Enter
+    private boolean visible;   // the user is in chat mode; until then messages wait in the history
 
     public ChatRoom(int chatId, String myName, boolean host) {
         this.chatId = chatId;
@@ -154,10 +155,22 @@ public class ChatRoom {
 
     /**
      * Prints a line that arrived while the user may be typing: on a new line, then a fresh prompt.
-     * One print call, so lines from two reader threads never mix.
+     * One print call, so lines from two reader threads never mix. Outside chat mode only notices print.
      */
     private void show(String text) {
-        System.out.print("\n" + text + "\n>> ");
+        if (visible) {
+            System.out.print("\n" + text + "\n>> ");
+        } else if (text.startsWith("*")) {
+            System.out.println("\n" + text);
+        }
+    }
+
+    /** Chat mode starts: print what was said so far, then print new lines as they come. */
+    public synchronized void enter() {
+        for (ChatMessage m : history) {
+            System.out.println("<< " + m.getFromName() + ": " + m.getText());
+        }
+        visible = true;
     }
 
     /** Typed text may not contain |, ; or , (they separate protocol fields), so they become spaces. */
