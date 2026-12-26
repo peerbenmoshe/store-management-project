@@ -2,6 +2,9 @@ package store.part_6_chat;
 
 import java.util.Scanner;
 
+import store.common.StoreException;
+import store.part_1_client.ClientConnection;
+
 /** The chat screen: reads what the user types until they leave or the chat ends. */
 public class ChatMode {
 
@@ -21,7 +24,14 @@ public class ChatMode {
                 return;
             }
             if (line.equals("/save")) {
-                System.out.println("Would send: " + room.getSaveLine());
+                String reply;
+                try {
+                    reply = ClientConnection.getInstance().request(room.getSaveLine());
+                    System.out.println("The chat was saved");
+                }
+                catch (StoreException e) {
+                    System.out.println("ERROR: " + e.getMessage());
+                }
             }
             else {
                 room.sendMine(line);

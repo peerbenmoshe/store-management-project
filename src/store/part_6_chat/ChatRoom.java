@@ -69,7 +69,7 @@ public class ChatRoom {
             } 
             else if (fields[0].equals("HELLO") && fields.length >= 3) {
                 // HELLO|chatId|name|branchId
-                show("* " + fields[2] + " connected.");
+                show("* " + fields[2] + " joined the chat.");
                 if (this.host) {
                     for (ChatMessage message : history) {
                         String m = "MSG|" + message.getFromName() + "|" + message.getText();

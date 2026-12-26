@@ -3,8 +3,10 @@ package store.part_6_chat;
 import java.io.IOException;
 import java.net.Socket;
 import java.util.Scanner;
+import java.util.Vector;
 
 import store.common.Employee;
+import store.common.Role;
 import store.common.StoreException;
 import store.part_1_client.ClientConnection;
 import store.part_1_client.ClientMain;
@@ -17,6 +19,8 @@ public class ChatClient {
     private Employee me;
     private ChatListener listener;
     private ChatRoom room;   // the current chat, or null
+    private final Vector<String[]> callbacks = new Vector<String[]>();   // each {number, name, branch}
+    private int waitingBranch;   // the branch my waiting request is for; 0 = none (may be out of date)
 
     private ChatClient() { }
 
@@ -45,6 +49,11 @@ public class ChatClient {
                 onChatStart(fields);
             }
         });
+        ClientConnection.getInstance().addPushListener("CALLBACK", new PushListener() {
+            public void onPush(String[] fields) {
+                onCallback(fields);
+            }
+        });
         ClientConnection.getInstance().request("CHAT_READY|" + port);
     }
 
@@ -71,6 +80,9 @@ public class ChatClient {
     private void onChatStart(String[] fields) {
         int chatId = Integer.parseInt(fields[2]);
         hostRoomFor(chatId);
+        synchronized (this) {
+            waitingBranch = 0;   // D3: being picked cancels my own waiting request
+        }
         System.out.println("\n* " + fields[3] + " from branch " + fields[4] + " started a chat with you. Open Chat > Go to my chat");
     }
 
@@ -89,22 +101,107 @@ public class ChatClient {
 
     /** Menu: CHAT_REQUEST|branch. On CONNECTED, connects and chats; returns when the chat is over. */
     public void requestChat(int branch, Scanner in) {
+        int waiting;
+        synchronized (this) {
+            waiting = waitingBranch;
+        }
+        if (waiting != 0 && waiting != branch) {
+            System.out.println("You are waiting for branch " + waiting + ". A new request replaces it. Continue? (y/n)");
+            String answer = in.nextLine().trim();
+            if (!answer.equals("y")) {return;}
+        }
+        sendRequest("CHAT_REQUEST|" + branch, branch, in);
+    }
+
+    /** Sends CHAT_REQUEST or CHAT_CALLBACK (same replies): CONNECTED means connect and chat, QUEUED means wait. */
+    private void sendRequest(String requestLine, int branch, Scanner in) {
         String reply;
         try {
-            reply = ClientConnection.getInstance().request("CHAT_REQUEST|" + branch);
+            reply = ClientConnection.getInstance().request(requestLine);
         } catch (StoreException e) {
             System.out.println(e.getMessage());
             return;
         }
         if (reply.equals("QUEUED")) {
-            System.out.println("Nobody is free in branch " + branch + " right now. You will get a notice when some is");
+            synchronized(this) {
+                waitingBranch = branch;
+            }
+            System.out.println("Nobody is free in branch " + branch + " right now. You will get a notice when someone is.");
             return;
         }
         else {
+            synchronized (this) {
+                waitingBranch = 0;   // the server dropped any waiting request when it matched me
+            }
             String[] splittedReply = reply.split("\\|");
             System.out.println("Connected with " + splittedReply[4] + " from branch " + splittedReply[5]);
             connectAndChat(Integer.parseInt(splittedReply[1]), splittedReply[2], Integer.parseInt(splittedReply[3]), in);
         }
+    }
+
+    /** PUSH|CALLBACK|employeeNumber|fullName|branchId: someone tried to reach me while I was busy. */
+    private void onCallback(String[] fields) {
+        String[] callback = {fields[2], fields[3], fields[4]};
+        callbacks.add(callback);
+        System.out.println("\n* " + fields[3] + " from branch " + fields[4] + " tried to reach you. Open Chat -> Call back");
+    }
+
+    /** A copy of the callbacks waiting for an answer, each {number, name, branch}. */
+    public Vector<String[]> getCallbacks() {
+        return new Vector<String[]>(callbacks);
+    }
+
+    /** Menu: CHAT_CALLBACK|number for one of the callbacks. If they are busy now, I wait for their branch (D9). */
+    public void callBack(String[] callback, Scanner in) {
+        callbacks.remove(callback);
+        sendRequest("CHAT_CALLBACK|" + callback[0], Integer.parseInt(callback[2]), in);
+    }
+
+    /** Menu (shift manager): CHAT_LIST, printed as "Chat 3: Avi, Dana". */
+    public void listChats() {
+        String reply;
+        try {
+            reply = ClientConnection.getInstance().request("CHAT_LIST");
+        }
+        catch (StoreException e) {
+            System.out.println("ERROR: " + e.getMessage());
+            return;
+        }
+        if (reply.isEmpty()) {
+            System.out.println("There are no open chats with your branch");
+            return;
+        }
+        String[] records = reply.split(";");
+        for (String record : records) {
+            String[] split = record.split(",");
+            System.out.print("Chat " + split[0] + ": ");
+            System.out.print(split[1]);
+            for (int i=2; i < split.length; i++) {
+                System.out.print(", ");
+                System.out.print(split[i]);
+            }
+            System.out.print("\n");
+
+        }
+    }
+
+    /** Menu (shift manager): CHAT_JOIN|chatId, then connect to the host like a guest. */
+    public void joinChat(int chatId, Scanner in) {
+        String reply;
+        try {
+            reply = ClientConnection.getInstance().request("CHAT_JOIN|" + chatId);
+        }
+        catch (StoreException e) {
+            System.out.println(e.getMessage());
+            return;
+        }
+        String[] split = reply.split("\\|");
+        connectAndChat(chatId, split[0], Integer.parseInt(split[1]), in);
+    }
+
+    /** True if the logged-in user is a shift manager (the only role that may list and join chats). */
+    public boolean isManager() {
+        return me.getRole() == Role.SHIFT_MANAGER;
     }
 
     /** Menu: open the chat someone started with me (the host's way in). */
