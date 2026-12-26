@@ -15,6 +15,8 @@ public class ChatRoom {
     private final boolean host;
     private final Vector<PeerConnection> connections = new Vector<PeerConnection>();
     private final Vector<ChatMessage> history = new Vector<ChatMessage>();
+    private boolean leaving;   // I left: my own connections closing is not news
+    private boolean ended;     // the chat is over; chat mode returns at the next Enter
 
     public ChatRoom(int chatId, String myName, boolean host) {
         this.chatId = chatId;
@@ -25,6 +27,8 @@ public class ChatRoom {
     public int getChatId() { return chatId; }
 
     public boolean isHost() { return host; }
+
+    public synchronized boolean isEnded() { return ended; }
 
     public synchronized void addConnection(PeerConnection c) {
         connections.add(c);
@@ -49,6 +53,7 @@ public class ChatRoom {
         Vector<String> toNewOne = new Vector<String>();               // history for a joiner
         Vector<PeerConnection> others = new Vector<PeerConnection>(); // who gets 'forward'
         String forward = null;
+        PeerConnection toClose = null;
         synchronized (this) {
             if (fields[0].equals("MSG") && fields.length >= 3) {
                 ChatMessage message = new ChatMessage(fields[1], fields[2], LocalDateTime.now());
@@ -78,6 +83,26 @@ public class ChatRoom {
             else if (fields[0].equals("JOINED") && fields.length >= 2) {
                 show("* " + fields[1] + " joined the chat.");
             }
+            else if (fields[0].equals("BYE") && fields.length >= 2) {
+                // BYE|name: the one at the other end of 'from' is leaving.
+                show("* "+ fields[1] + " left the chat");
+                connections.remove(from);
+                toClose = from;
+                if (host) {
+                    forward = "LEFT|" + fields[1];
+                    for (PeerConnection pC : connections) {
+                        if (pC != from) {others.add(pC);}
+                    }
+                }
+                checkEnded();
+            }
+            else if (fields[0].equals("LEFT") && fields.length >= 2) {
+                // LEFT|name: the host tells the guests that another guest left.
+                show("* " + fields[1] + " left the chat");
+            }
+        }
+        if (toClose != null) {
+            toClose.close();
         }
         for (String h : toNewOne) {
             from.send(h);
@@ -87,10 +112,44 @@ public class ChatRoom {
         }
     }
 
-    /** A connection closed. For now it is only forgotten; step 3 decides when the chat ends. */
+    /** A connection closed: after a BYE (already handled), because I left, or because the other side crashed. */
     public synchronized void onDisconnect(PeerConnection c) {
-        connections.remove(c);
-        show("* A connection closed.");
+        if (leaving) {return;}
+        if (!connections.remove(c)) {return;}
+        show("* Someone left the chat");
+        checkEnded();
+    }
+
+    /** D5 on the client: when nobody is left at the other end, the chat is over. Call only inside the lock. */
+    private void checkEnded() {
+        if (ended == false && connections.isEmpty()) {
+            ended = true;
+            show("* The chat has ended. Press Enter to go back");
+        }
+    }
+
+    /** /exit: say BYE to everyone and close the connections. */
+    public void leave() {
+        Vector<PeerConnection> copy;
+        synchronized (this) {
+            leaving = true;
+            ended = true;
+            copy = new Vector<PeerConnection>(connections);
+        }
+        sendTo(copy, "BYE|" + myName);
+        for (PeerConnection pC : copy) {
+            pC.close();
+        }
+    }
+
+    /** CHAT_SAVE|chatId|time,fromName,text;... built from the history. */
+    public synchronized String getSaveLine() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("CHAT_SAVE|").append(chatId).append("|");
+        for (ChatMessage message : history) {
+            sb.append(message.toLine()).append(";");
+        }
+        return sb.toString();
     }
 
     /**
@@ -104,22 +163,6 @@ public class ChatRoom {
     /** Typed text may not contain |, ; or , (they separate protocol fields), so they become spaces. */
     private static String clean(String text) {
         return text.replace('|', ' ').replace(';', ' ').replace(',', ' ').trim();
-    }
-
-    /** A copy of the messages so far, for CHAT_SAVE. */
-    public synchronized Vector<ChatMessage> getHistory() {
-        return new Vector<ChatMessage>(history);
-    }
-
-    /** Closes every connection (when leaving the chat). */
-    public void closeAll() {
-        Vector<PeerConnection> copy;
-        synchronized (this) {
-            copy = new Vector<PeerConnection>(connections);
-        }
-        for (PeerConnection c : copy) {
-            c.close();
-        }
     }
 
     /** Sends one line to each target. Call only after the lock is released. */

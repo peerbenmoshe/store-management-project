@@ -9,7 +9,7 @@ import java.util.Scanner;
  *   java -cp out store.part_6_chat.PeerTest Avi 9201                    (host: only listens)
  *   java -cp out store.part_6_chat.PeerTest Dana 9101 localhost 9201    (guest: connects to the host)
  *   java -cp out store.part_6_chat.PeerTest Yossi 9202 localhost 9201   (joins later, gets the history)
- * Type lines; /exit quits.
+ * Type lines; /save shows the save line; /exit leaves.
  */
 public class PeerTest {
 
@@ -32,15 +32,8 @@ public class PeerTest {
             System.out.println("Connected to " + args[2] + ":" + args[3]);
         }
 
-        Scanner in = new Scanner(System.in);
-        while (true) {
-            System.out.print(">> ");
-            String text = in.nextLine();
-            if (text.equals("/exit")) break;
-            room.sendMine(text);
-        }
-
+        ChatMode.run(room, new Scanner(System.in));
+        System.out.println("Back to the menu. (Step 4 sends CHAT_LEAVE|" + room.getChatId() + " here.)");
         listener.close();
-        room.closeAll();
     }
 }
