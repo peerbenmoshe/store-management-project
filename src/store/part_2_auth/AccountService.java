@@ -10,6 +10,10 @@ import java.io.PrintWriter;
 import java.util.HashMap;
 import java.util.Scanner;
 
+/**
+ * Keeps all the user accounts and the password policy, and their files.
+ * There is one AccountService in the server (Singleton).
+ */
 public class AccountService implements Persistable {
     private static AccountService instance;
 
@@ -108,5 +112,52 @@ public class AccountService implements Persistable {
         }
     }
 
+    /**
+     * Adds a new user and saves the files.
+     * The caller checks first that the employee exists (EmployeeService.findByNumber).
+     *
+     * @param username       the login name; must be free
+     * @param password       the password; must pass the password policy
+     * @param employeeNumber the number of the linked employee
+     * @param admin          true if the new user is an admin
+     * @throws InvalidInputException if the username is taken, or a value is not valid
+     */
+    public synchronized void addUser(String username, String password, int employeeNumber, boolean admin) throws InvalidInputException {
+        checkText("username", username);
+        checkText("password", password);
+        String name = username.trim();
+        if(accounts.containsKey(name)){
+            throw new InvalidInputException("The username " + name + " is already taken.");
+        }
+        policy.check(password);
 
+        accounts.put(name, new UserAccount(name, password, employeeNumber, admin));
+        save();
+    }
+
+    /**
+     * Replaces the password policy and saves the files. Existing passwords are not checked again.
+     *
+     * @param minLength  the minimum number of characters, at least 1
+     * @param needDigit  true if a password must have at least one digit
+     * @param needLetter true if a password must have at least one letter
+     * @throws InvalidInputException if minLength is less than 1
+     */
+    public synchronized void setPolicy(int minLength, boolean needDigit, boolean needLetter) throws InvalidInputException {
+        if(minLength < 1) {
+            throw new InvalidInputException("The minimum password length must be at least 1.");
+        }
+        policy = new PasswordPolicy(minLength, needDigit, needLetter);
+        save();
+    }
+
+    /** Rejects an empty value, and the characters that separate fields in the files and the protocol. */
+    private void checkText(String fieldName, String value) throws InvalidInputException {
+        if(value.trim().isEmpty()) {
+            throw new InvalidInputException("The " + fieldName + " cannot be empty.");
+        }
+        if(value.contains(",") || value.contains("|") || value.contains(";")){
+            throw new InvalidInputException("The " + fieldName + " cannot contain a comma, | or ;.");
+        }
+    }
 }
