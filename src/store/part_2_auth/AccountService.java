@@ -173,8 +173,7 @@ public class AccountService implements Persistable {
      * The caller checks first that the employee exists (EmployeeService.findByNumber).
      *
      * @param username       the user to edit
-     * @param password       the new password; must pass the password policy
-     * @param employeeNumber the number of the linked employee
+     * @param password       the password; a new one must pass the password policy     * @param employeeNumber the number of the linked employee
      * @param admin          true if the user is an admin
      * @throws NotFoundException     if there is no such user
      * @throws InvalidInputException if the password is not valid
@@ -183,8 +182,10 @@ public class AccountService implements Persistable {
             throws NotFoundException, InvalidInputException {
         String name = username.trim();
         checkExists(name);
-        checkText("password", password);
-        policy.check(password);
+        if (!password.equals(accounts.get(name).getPassword())) {
+            checkText("password", password);
+            policy.check(password);
+        }
 
         accounts.put(name, new UserAccount(name, password, employeeNumber, admin));
         save();
