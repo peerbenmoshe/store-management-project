@@ -7,16 +7,15 @@ import store.part_5_customers.Logger;
 import store.part_6_chat.ChatMediator;
 
 /**
- * Connects Part 2 to the server: registers its commands, its files, and what to do
- * when a client disconnects.
+ * Connects the login and permissions code to the server: registers its commands,
+ * its files, and what to do when a client disconnects.
  */
 public class AuthModule {
 
     /** Not used: all the methods are static. */
     private AuthModule() {}
 
-    /** Registers everything of Part 2. The server calls it once, before it loads the files. */
-    public static void registerAll() {
+    /** Registers the commands, the files and the disconnect action. The server calls it once, before it loads the files. */    public static void registerAll() {
         DataStore.getInstance().register(AccountService.getInstance());
 
         RequestRouter router = RequestRouter.getInstance();
