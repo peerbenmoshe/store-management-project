@@ -1,6 +1,7 @@
 package store.part_2_auth;
 
 import store.common.InvalidInputException;
+import store.common.NotFoundException;
 import store.common.UserAccount;
 import store.part_1_server.Persistable;
 
@@ -8,6 +9,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.PrintWriter;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Scanner;
 
 /**
@@ -20,7 +22,9 @@ public class AccountService implements Persistable {
 
     private final File usersFile;
     private final File policyFile;
+    private final File blockedFile;
     private final HashMap<String, UserAccount> accounts = new HashMap<String, UserAccount>();
+    private final HashSet<String> blocked = new HashSet<String>();
     private PasswordPolicy policy = new PasswordPolicy(8, true, true);
 
     /**
@@ -31,6 +35,7 @@ public class AccountService implements Persistable {
     AccountService(String folder) {
         this.usersFile = new File(folder, "users.txt");
         this.policyFile = new File(folder, "policy.txt");
+        this.blockedFile = new File(folder, "blocked.txt");
     }
 
     /**
@@ -65,6 +70,7 @@ public class AccountService implements Persistable {
     public synchronized void load(){
         loadUsers();
         loadPolicy();
+        loadBlocked();
     }
 
     /** Saves the accounts and the policy to their files. */
@@ -80,6 +86,7 @@ public class AccountService implements Persistable {
             pw = new PrintWriter(policyFile);
             policy.save(pw);
             pw.close();
+            saveBlocked();
         }catch(FileNotFoundException e){
             System.out.println("Could not save the users: " + e.getMessage());
         }
@@ -159,6 +166,93 @@ public class AccountService implements Persistable {
         }
         policy = new PasswordPolicy(minLength, needDigit, needLetter);
         save();
+    }
+
+    /**
+     * Replaces the details of an existing user and saves the files. The username cannot change.
+     * The caller checks first that the employee exists (EmployeeService.findByNumber).
+     *
+     * @param username       the user to edit
+     * @param password       the new password; must pass the password policy
+     * @param employeeNumber the number of the linked employee
+     * @param admin          true if the user is an admin
+     * @throws NotFoundException     if there is no such user
+     * @throws InvalidInputException if the password is not valid
+     */
+    public synchronized void updateUser(String username, String password, int employeeNumber, boolean admin)
+            throws NotFoundException, InvalidInputException {
+        String name = username.trim();
+        checkExists(name);
+        checkText("password", password);
+        policy.check(password);
+
+        accounts.put(name, new UserAccount(name, password, employeeNumber, admin));
+        save();
+    }
+
+    /**
+     * Blocks a user, or removes the block, and saves the files. A blocked user cannot log in.
+     *
+     * @param username the user to change
+     * @param block    true to block, false to remove the block
+     * @throws NotFoundException if there is no such user
+     */
+    public synchronized void setBlocked(String username, boolean block) throws NotFoundException {
+        String name = username.trim();
+        checkExists(name);
+        if (block) {
+            blocked.add(name);
+        } else {
+            blocked.remove(name);
+        }
+        save();
+    }
+
+    /**
+     * Checks if a user is blocked.
+     *
+     * @param username the login name
+     * @return true if the user is blocked
+     */
+    public synchronized boolean isBlocked(String username) {
+        return blocked.contains(username);
+    }
+
+    /** Throws if there is no user with this name. */
+    private void checkExists(String name) throws NotFoundException {
+        if (!accounts.containsKey(name)) {
+            throw new NotFoundException("There is no user with the name " + name + ".");
+        }
+    }
+
+    /** Reads blocked.txt: one username in each line. No file means that nobody is blocked. */
+    private void loadBlocked() {
+        blocked.clear();
+        if (!blockedFile.exists()) {
+            return;
+        }
+        try {
+            Scanner sc = new Scanner(blockedFile);
+            while (sc.hasNextLine()) {
+                blocked.add(sc.nextLine().trim());
+            }
+            sc.close();
+        } catch (FileNotFoundException e) {
+            System.out.println("Could not read blocked.txt: " + e.getMessage());
+        }
+    }
+
+    /** Writes blocked.txt, or deletes it if nobody is blocked. */
+    private void saveBlocked() throws FileNotFoundException {
+        if (blocked.isEmpty()) {
+            blockedFile.delete();
+            return;
+        }
+        PrintWriter pw = new PrintWriter(blockedFile);
+        for (String name : blocked) {
+            pw.println(name);
+        }
+        pw.close();
     }
 
     /** Rejects an empty value, and the characters that separate fields in the files and the protocol. */
