@@ -15,6 +15,7 @@ import java.util.Scanner;
  * There is one AccountService in the server (Singleton).
  */
 public class AccountService implements Persistable {
+    private static String dataFolder = "data";
     private static AccountService instance;
 
     private final File usersFile;
@@ -32,10 +33,19 @@ public class AccountService implements Persistable {
         this.policyFile = new File(folder, "policy.txt");
     }
 
+    /**
+     * For the tests only: makes getInstance use another folder. Call it before getInstance.
+     *
+     * @param folder the folder to use instead of data
+     */
+    static synchronized void setDataFolder(String folder) {
+        dataFolder = folder;
+    }
+
     /** @return the single AccountService of the server */
     public static synchronized AccountService getInstance() {
         if (instance == null) {
-            instance = new AccountService("data");
+            instance = new AccountService(dataFolder);
         }
         return instance;
     }

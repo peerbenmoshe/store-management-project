@@ -26,7 +26,6 @@ public class AuthModule {
                 return login(client, fields);
             }
         });
-
         router.register(Protocol.CMD_LOGOUT, new CommandHandler() {
             @Override
             public String handle(ClientHandler client, String[] fields) throws StoreException {
@@ -35,7 +34,20 @@ public class AuthModule {
                 return "bye";
             }
         });
-
+        router.register(Protocol.CMD_USER_ADD, new CommandHandler() {
+            @Override
+            public String handle(ClientHandler client, String[] fields) throws StoreException {
+                Permissions.requireAdmin(client);
+                return addUser(fields);
+            }
+        });
+        router.register(Protocol.CMD_POLICY_SET, new CommandHandler() {
+            @Override
+            public String handle(ClientHandler client, String[] fields) throws StoreException {
+                Permissions.requireAdmin(client);
+                return setPolicy(fields);
+            }
+        });
         Server.addDisconnectListener(new Server.DisconnectListener() {
             @Override
             public void onDisconnect(ClientHandler client) {
@@ -93,5 +105,62 @@ public class AuthModule {
         ChatMediator.getInstance().userOffline(employee);
         SessionManager.getInstance().logout(client);
         Logger.getInstance().log(LogType.LOGIN, "Logout: " + employee.getEmployeeNumber() + " " + employee.getFullName());
+    }
+
+    /**
+     * Handles USER_ADD|username|password|employeeNumber|admin.
+     *
+     * @param fields the command word and the four values
+     * @return created
+     * @throws StoreException if a value is not valid, or there is no such employee
+     */
+    private static String addUser(String[] fields) throws StoreException {
+        if(fields.length != 5){
+            throw new InvalidInputException("Please enter a username, a password, an employee number and admin.");
+        }
+        int employeeNumber = parseNumber("employee number", fields[3]);
+        boolean admin = parseBoolean("admin", fields[4]);
+        EmployeeService.getInstance().findByNumber(employeeNumber);
+        AccountService.getInstance().addUser(fields[1], fields[2], employeeNumber, admin);
+        return "created";
+    }
+
+    /**
+     * Handles POLICY_SET|minLength|needDigit|needLetter.
+     *
+     * @param fields the command word and the three values
+     * @return saved
+     * @throws StoreException if a value is not valid
+     */
+    private static String setPolicy(String[] fields) throws StoreException {
+        if(fields.length != 4){
+            throw new InvalidInputException("Please enter a minimum length, need digit and need letter.");
+        }
+        int minLength = parseNumber("minimum length", fields[1]);
+        boolean needDigit = parseBoolean("need digit", fields[2]);
+        boolean needLetter = parseBoolean("need letter", fields[3]);
+        AccountService.getInstance().setPolicy(minLength, needDigit, needLetter);
+        return "saved";
+    }
+
+    /** Turns text into a whole number, or throws a clear message. */
+    private static int parseNumber(String fieldName, String text) throws InvalidInputException{
+        try{
+            return Integer.parseInt(text.trim());
+        }catch (NumberFormatException e){
+            throw new InvalidInputException("The " + fieldName + " must be a whole number.");
+        }
+    }
+
+    /** Turns "true" or "false" into a boolean. Any other text is an error, not false. */
+    private static boolean parseBoolean(String fieldName, String text) throws InvalidInputException{
+        String value = text.trim();
+        if (value.equals("true")){
+            return true;
+        }
+        if (value.equals("false")){
+            return false;
+        }
+        throw new InvalidInputException("The value of " + fieldName + " must be true or false.");
     }
 }
