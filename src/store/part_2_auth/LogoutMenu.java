@@ -5,7 +5,6 @@ import store.common.Protocol;
 import store.common.Role;
 import store.common.StoreException;
 import store.part_1_client.ClientConnection;
-import store.part_1_client.ClientMain;
 import store.part_1_client.MenuSection;
 
 import java.util.Scanner;
