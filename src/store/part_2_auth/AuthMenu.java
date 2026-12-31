@@ -2,7 +2,7 @@ package store.part_2_auth;
 
 import store.part_1_client.ClientMain;
 
-/** Adds the login and logout options to the client's main menu. */
+/** Adds the login, admin and logout options to the client's main menu. */
 public class AuthMenu {
 
     /** Not used: all the methods are static. */
@@ -11,6 +11,7 @@ public class AuthMenu {
     /** Registers the menu options. The client calls it once, when it starts. */
     public static void register(){
         ClientMain.registerMenu(new LoginMenu());
+        ClientMain.registerMenu(new AdminMenu());
         ClientMain.registerMenu(new LogoutMenu());
     }
 
