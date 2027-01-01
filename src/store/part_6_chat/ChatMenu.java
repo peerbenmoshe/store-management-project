@@ -4,10 +4,16 @@ import java.util.Scanner;
 import java.util.Vector;
 
 import store.common.Role;
+import store.part_1_client.ClientMain;
 import store.part_1_client.MenuSection;
 
 /** The "Chat" section of the client's main menu. */
 public class ChatMenu implements MenuSection {
+
+    /** Adds the Chat section to the main menu. The client calls it once, when it starts. */
+    public static void register() {
+        ClientMain.registerMenu(new ChatMenu());
+    }
 
     public String getTitle() { return "Chat"; }
 
