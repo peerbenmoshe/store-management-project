@@ -1,0 +1,8 @@
+noa,Shop2026,1001,false
+yossi,Shop2026,1002,false
+maya,Shop2026,1003,false
+dan,Shop2026,2001,false
+shira,Shop2026,2002,false
+avi,Shop2026,3001,false
+tamar,Shop2026,3002,false
+admin,Admin2026,9000,true
